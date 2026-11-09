@@ -14,6 +14,9 @@ Owner: Michał Szczesny. Remote: github.com/michalszczesny77/robotics (private).
 - No custom agents/skills yet - create one only when a concrete, repeated need is proven and Michał agrees (no speculative tooling).
 - Hooks: `.claude/hooks/` + `.claude/settings.json` (guard_git: blocks private files; ruff_format: formats edited .py).
 
+## Goal
+Learn physical AI by doing: reproduce 3D World Simulator, then connect it to a real SO-101 arm.
+
 ## Entry point
 Work starts from 3D World Simulator (links in README.md): project page, arXiv 2611.04492, github.com/jwang771/3d-world-simulator.
 
@@ -28,6 +31,7 @@ Work starts from 3D World Simulator (links in README.md): project page, arXiv 26
 - `configs/` - experiment configs (yaml), one subdir per area
 - `scripts/` - CLI entry points (train/eval/download)
 - `notebooks/` - exploration only; reusable code moves to `src/`
+- `notes/` - paper breakdowns and learning notes
 - `tests/` - pytest
 
 ## Commands

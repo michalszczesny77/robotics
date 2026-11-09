@@ -23,4 +23,5 @@ uv run pytest -q
 - `configs/` - experiment configs
 - `scripts/` - entry points
 - `notebooks/` - exploration
+- `notes/` - paper and learning notes
 - `tests/` - tests
