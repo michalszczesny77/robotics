@@ -2,6 +2,7 @@
 
 Research repo for robot learning: world models, VLA (vision-language-action) policies, simulation, evaluation.
 Owner: Michał Szczesny. Remote: github.com/michalszczesny77/robotics (private).
+Agent onboarding and SO-101 setup: see AGENTS.md
 
 ## Working model (IMPORTANT)
 - Main session = ORCHESTRATOR, not implementer. Plan, split work, dispatch subagents, review results, integrate.
@@ -25,6 +26,7 @@ Work starts from 3D World Simulator (links in README.md): project page, arXiv 26
 - `src/robotics/vla/` - vision-language-action policies
 - `src/robotics/data/` - datasets, loaders, transforms (LeRobot, Open X-Embodiment, own demos)
 - `src/robotics/envs/` - simulator and real-robot env wrappers
+- `src/robotics/envs/so101/` - SO-101 digital twin: arm bus, MuJoCo twin, cameras, sim control app, calibration (config `configs/envs/so101_twin.yaml`, scripts `scripts/so101_*.py`)
 - `src/robotics/training/` - training loops, optimization, logging
 - `src/robotics/evaluation/` - rollouts, metrics, benchmarks
 - `src/robotics/utils/` - shared helpers
@@ -38,6 +40,7 @@ Work starts from 3D World Simulator (links in README.md): project page, arXiv 26
 - `uv sync` - install env (Python 3.11, uv-managed `.venv`)
 - `uv add <pkg>` / `uv add --dev <pkg>` - add deps (never pip install directly)
 - `uv run pytest -q` - tests
+- `uv run mjpython scripts/so101_sim_control.py [--allow-move]` - SO-101 sim control app (macOS needs mjpython); full setup in AGENTS.md
 - `uv run ruff check . && uv run ruff format .` - lint/format (hook runs format automatically on edited .py)
 
 ## Conventions

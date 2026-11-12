@@ -41,3 +41,6 @@ secrets.*
 .DS_Store
 .idea/
 .vscode/
+
+# machine-local SO-101 config override
+configs/envs/so101_twin.local.yaml

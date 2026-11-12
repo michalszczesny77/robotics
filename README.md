@@ -10,6 +10,17 @@ We start from **3D World Simulator**:
 - Paper: https://arxiv.org/pdf/2611.04492
 - Code: https://github.com/jwang771/3d-world-simulator
 
+## SO-101 digital twin (quick start)
+
+MuJoCo twin of an SO-101 arm with live control of the real arm and 2 USB cameras (macOS Apple Silicon).
+
+```bash
+uv sync && uv run python scripts/so101_fetch_model.py
+uv run mjpython scripts/so101_sim_control.py --allow-move
+```
+
+Full agent-driven setup, safety rules and troubleshooting: [AGENTS.md](AGENTS.md).
+
 ## Setup
 
 ```bash

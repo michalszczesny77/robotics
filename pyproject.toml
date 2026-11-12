@@ -3,7 +3,12 @@ name = "robotics"
 version = "0.1.0"
 description = "Research code for robot learning: world models, VLA policies, simulation and evaluation."
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "lerobot[feetech]>=0.4.4",
+    "mujoco>=4.0.1",
+    "opencv-python>=5.0.0.93",
+    "rerun-sdk>=0.26.2",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
