@@ -1,0 +1,39 @@
+# Physics parameters of the pick-and-place task scene (see notes/so101-physics.md).
+# nominal: values written into data/models/so101/task_place_x.xml and used by the tests.
+# ranges: [low, high] domain randomization ranges around the nominal value.
+nominal:
+  timestep: 0.002
+  integrator: implicitfast
+  cone: elliptic
+  impratio: 10
+  solref: [0.004, 1]
+  solimp: [0.95, 0.99, 0.001]
+  wood_density: 600            # kg/m3, assumed (pine 500 .. beech 700)
+  object_friction: 0.4         # wood on desk (max rule against the table geom)
+  table_friction: 0.35
+  torsional_friction: 0.005
+  rolling_friction: 0.0001
+  pad_friction: 0.9            # gripper jaw on wood, replaces the max rule (geom priority 1)
+  cube_side: 0.03
+  cylinder_radius: 0.015
+  cylinder_height: 0.06
+  cube_mass: 0.0162            # density * volume
+  cylinder_mass: 0.0254
+  joint_damping_scale: 1.0
+  actuator_kp_scale: 1.0
+  actuator_forcerange: 2.94    # Nm, STS3215 12 V stall torque 30 kg.cm (lab 2026-11-27: supply 11.6-11.7 V)
+  gripper_forcerange: 0.3      # Nm, grasp force about 4 N at the pad
+  gripper_kp: 50
+  jaw_shift: 0.0057            # m, moving-jaw collision geoms shifted toward the fixed jaw (lab 2026-11-27: real hold -45.7 deg)
+ranges:
+  object_friction: [0.25, 0.6]
+  table_friction: [0.25, 0.5]
+  pad_friction: [0.6, 1.2]
+  cube_mass_scale: [0.8, 1.25]
+  cylinder_mass_scale: [0.8, 1.25]
+  joint_damping_scale: [0.5, 2.0]
+  actuator_kp_scale: [0.7, 1.3]
+  actuator_forcerange: [2.2, 2.94]      # Nm, supply droop under load below the 11.65 V stall value
+  gripper_forcerange: [0.15, 0.6]
+  jaw_shift: [0.0018, 0.0085]           # m, hold angle about -40.5 .. -48 deg real
+  object_size_jitter: [-0.001, 0.001]   # m, added to each half size

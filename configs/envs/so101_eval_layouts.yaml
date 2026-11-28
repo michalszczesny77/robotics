@@ -1,0 +1,37 @@
+# Five fixed layouts for the sim and real evaluation protocol (10 trials each).
+# Robot base frame, metres, yaw in radians (cube yaw is only a starting orientation, 90 deg symmetric).
+# Tape the X, place the cube centre and the cylinder centre at these xy positions on the lab table.
+# All objects are inside the part of the table the top camera sees with the arm at its rest pose
+# (y >= 0.05 m, left half as seen from the camera), so the autonomous watch loop can find them.
+# Blocked layouts only fit at the extremes of that area: they need a cube-X span of at least 0.2 m.
+layouts:
+  - name: L1_blocked_far_cube
+    note: cylinder between cube and X, cube far from the base, X far on the left
+    cube_xy: [0.275, 0.05]
+    cube_yaw: 0.3
+    cylinder_xy: [0.22, 0.135]
+    x_xy: [0.165, 0.225]
+  - name: L2_blocked_far_x
+    note: same objects mirrored, cube on the left, X far from the base
+    cube_xy: [0.165, 0.225]
+    cube_yaw: -0.5
+    cylinder_xy: [0.22, 0.135]
+    x_xy: [0.275, 0.05]
+  - name: L3_clear_near
+    note: cylinder off the path (9 cm from the segment), X near the base
+    cube_xy: [0.19, 0.19]
+    cube_yaw: 1.0
+    cylinder_xy: [0.27, 0.12]
+    x_xy: [0.17, 0.07]
+  - name: L4_no_cylinder
+    note: no cylinder, direct low path, X at mid distance
+    cube_xy: [0.24, 0.08]
+    cube_yaw: 0.0
+    cylinder_present: false
+    x_xy: [0.15, 0.17]
+  - name: L5_decoy
+    note: cylinder close to the path but outside the 6 cm clearance (7.6 cm), X far
+    cube_xy: [0.17, 0.215]
+    cube_yaw: -1.2
+    cylinder_xy: [0.15, 0.11]
+    x_xy: [0.255, 0.09]

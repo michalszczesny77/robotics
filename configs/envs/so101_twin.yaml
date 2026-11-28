@@ -1,0 +1,46 @@
+arm:
+  port: auto            # or explicit /dev/tty.usbmodemXXXX
+  telemetry_hz: 50
+cameras:
+  top: {index: 1, unique_id: '0x112000010bb2b08', width: 640, height: 480, fps: 30}
+  wrist: {index: 0, unique_id: '0x111000010bb2b08', width: 640, height: 480, fps: 30}
+twin:
+  model_path: data/models/so101/scene.xml
+  table_z: 0.0           # model base plane; refine with scripts/so101_table_touch.py
+  table_margin_m: 0.02
+  joint_map:            # model_rad = sign * radians(real_deg) + radians(offset_deg)
+    # Starting guess: real 0 deg = mid of calibrated range, offset = mid of model range.
+    # Signs unverified. Tune by hand in mode A (move arm, compare twin) before jogging.
+    shoulder_pan:  {sign: 1, offset_deg: 0}
+    shoulder_lift: {sign: 1, offset_deg: 0}
+    elbow_flex:    {sign: 1, offset_deg: 0}
+    wrist_flex:    {sign: 1, offset_deg: 0}
+    wrist_roll:    {sign: 1, offset_deg: 2.8}
+    gripper:       {sign: 1, scale: 0.846, offset_deg: 45}  # 110/130: real -65..65 -> model -10..100
+safety:
+  range_margin_deg: 5
+  max_step_deg: 2
+  jog_speed_deg_s: 15
+  deadman_s: 0.45       # > macOS key auto-repeat delay (~375 ms)
+  torque_limit: 400     # RAM Torque_Limit, 0..1000
+  acceleration: 20      # RAM Acceleration, 0..254
+  follow_speed_deg_s: 30  # sim control: max goal speed while the arm follows the sim
+  follow_stall_s: 0.3     # sim control: loop stall longer than this -> HOLD
+  follow_jump_deg: 20     # sim control: sim joint jump per tick above this -> HOLD (reset)
+calibration:            # scripts/so101_calib_*.py; per camera override: cameras.<name>.intrinsics/extrinsics
+  dir: outputs/calib    # <camera>_intrinsics.yaml, <camera>_extrinsics.yaml
+  gripper_body: gripper # model body the wrist camera / top-camera board is rigidly attached to
+  board:                # counts are squares; square_mm = what you measured on the print
+    pattern: charuco    # or chessboard
+    cols: 7
+    rows: 5
+    square_mm: 30
+    marker_mm: 22
+    dictionary: DICT_5X5_100
+viz:                    # Rerun / viewer load; the control loop always runs at arm.telemetry_hz
+  rerun_hz: 15          # telemetry + 3D poses to Rerun
+  camera_log_hz: 10
+  camera_log_scale: 0.5 # downscale before JPEG
+  jpeg_quality: 70
+  viewer_fps: 30        # MuJoCo viewer sync rate
+  rerun_3d: true        # sim already shows 3D; allow turning off the Rerun 3D twin
