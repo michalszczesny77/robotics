@@ -1,0 +1,34 @@
+camera: wrist
+mount: gripper
+parent: gripper
+T_parent_camera:
+- [0.979731822, 0.176605955, 0.094529854, -0.009555743]
+- [0.200290308, -0.856473714, -0.475748431, 0.065521533]
+- [-0.003057671, 0.48503929, -0.874487014, -0.002794552]
+- [0.0, 0.0, 0.0, 1.0]
+board_frame_parent: world
+T_parent_board:
+- [0.004243029, 0.999591637, 0.02825874, 0.256055273]
+- [0.999827908, -0.004750995, 0.017932705, -0.072079056]
+- [0.018059639, 0.028177788, -0.999439774, 0.006122344]
+- [0.0, 0.0, 0.0, 1.0]
+residual:
+  trans_mm_mean: 2.2822998624415787
+  trans_mm_max: 4.027637527071458
+  rot_deg_mean: 1.1246887639434893
+  rot_deg_max: 2.138664526389767
+  per_sample_mm: [3.098, 1.812, 3.077, 0.979, 1.235, 1.95, 2.189, 2.738, 2.096, 2.313,
+    2.277, 1.665, 1.035, 2.859, 3.436, 1.402, 1.213, 2.288, 4.028, 3.956]
+  per_sample_deg: [0.827, 1.342, 0.791, 0.651, 0.579, 2.013, 0.876, 1.238, 2.002,
+    1.408, 0.973, 1.388, 1.524, 0.749, 1.592, 1.234, 0.41, 0.303, 0.456, 2.139]
+date: '2026-11-27T18:43:09'
+n_samples: 20
+rotation_diversity_rad: 0.31014549985634354
+intrinsics: outputs/calib/wrist_intrinsics.yaml
+joint_map:
+  shoulder_pan: {sign: 1, offset_deg: -5.0}
+  shoulder_lift: {sign: 1, offset_deg: -2.92}
+  elbow_flex: {sign: 1, offset_deg: -8.5}
+  wrist_flex: {sign: 1, offset_deg: 0.14}
+  wrist_roll: {sign: 1, offset_deg: -5.95}
+  gripper: {sign: 1, scale: 0.846, offset_deg: 45}

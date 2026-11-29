@@ -1,14 +1,23 @@
-# Lab calibration of the SO-101 setup (2026-11-23). Copy to so101_twin.local.yaml to use it.
+# Lab calibration of the SO-101 setup (2026-11-27). Copy to so101_twin.local.yaml to use it,
+# together with the camera calibration: cp configs/calib/so101_lab/* outputs/calib/
 # Values are specific to this arm, its wrist camera mount and the lab table; re-check with
 # scripts/so101_session_check.py at the start of every session.
 twin:
   table_z: 0.0091  # table plane in the robot base frame (m)
-  tip_offset_m: [-0.0256, -0.0015, 0.0015]  # closed-jaw tip minus site gripperframe, gripper frame
-  joint_map:  # zero offsets fitted from board-corner touches
+  tip_offset_m: [-0.0207, -0.0008, 0.0028]  # kinematic fit kin_all (23 touches, 4 points)
+  joint_map:  # zero offsets from the same fit
     shoulder_pan: {offset_deg: -5.0}
-    shoulder_lift: {offset_deg: -4.6}
-    elbow_flex: {offset_deg: -6.4}
-    wrist_flex: {offset_deg: -2.4}
+    shoulder_lift: {offset_deg: -2.92}
+    elbow_flex: {offset_deg: -8.50}
+    wrist_flex: {offset_deg: 0.14}
+    wrist_roll: {offset_deg: -5.95}
 calibration:
   # lab board: calibrx.io ChArUco 7x5, DICT_6X6_250, printed at 96% (50 mm bar = 48 mm)
   board: {pattern: charuco, cols: 7, rows: 5, square_mm: 24.0, marker_mm: 17.28, dictionary: DICT_6X6_250}
+perception:
+  x_bar_length_m: 0.048
+  x_bar_width_m: 0.015
+  xy_correction_m: [0.0070, -0.0050]  # lab1 touches (8 cube + 10 X), pooled 2-param offset
+cameras:  # unique_id pins each camera; index is only a fallback
+  top: {index: 1, unique_id: '0x12000010bb2b08', width: 640, height: 480, fps: 30}
+  wrist: {index: 0, unique_id: '0x11000010bb2b08', width: 640, height: 480, fps: 30}

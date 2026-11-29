@@ -45,9 +45,10 @@ coordinates.
 ## How to reproduce
 
 1. Setup: `uv sync`, `uv run python scripts/so101_fetch_model.py`, `uv run pytest -q`,
-   `cp configs/envs/so101_twin.local.example.yaml configs/envs/so101_twin.local.yaml`.
-2. Lab data: unpack the shared data archive so that `outputs/calib/` and `outputs/scans/` exist
-   (needed for perception on the real camera and for step 0 reconstruction).
+   `cp configs/envs/so101_twin.local.example.yaml configs/envs/so101_twin.local.yaml`,
+   `mkdir -p outputs/calib && cp configs/calib/so101_lab/* outputs/calib/`.
+2. Lab data: unpack the shared data archive so that `outputs/scans/` exists (needed for step 0
+   reconstruction); it also holds the full `outputs/calib/` history.
 3. Look at the task: `uv run mjpython scripts/so101_task_view.py --replay` (macOS needs `mjpython`).
 4. Generate demonstrations: `uv run python scripts/so101_gen_data.py --help` (8 processes, about
    10k episodes in 40 min on a laptop CPU). Or use the shared `outputs/datasets/`.

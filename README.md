@@ -29,11 +29,12 @@ uv sync
 uv run python scripts/so101_fetch_model.py    # MuJoCo model of the SO-101 into data/models/so101
 uv run pytest -q
 cp configs/envs/so101_twin.local.example.yaml configs/envs/so101_twin.local.yaml   # lab calibration
+mkdir -p outputs/calib && cp configs/calib/so101_lab/* outputs/calib/                # camera calibration
 ```
 
-Scans, calibration files, datasets and trained policies (`outputs/`) are not in git; they are shared
-separately and go under `outputs/` (`outputs/scans`, `outputs/calib`, `outputs/datasets`,
-`outputs/policies/best/policy.pt`). Simulated datasets can be regenerated with
+The lab calibration of 2026-11-27 (joint offsets, camera intrinsics and extrinsics, table touches) is
+in git. Scans, datasets and trained policies are not; they are shared as a separate data archive and
+go under `outputs/` (`outputs/scans`, `outputs/datasets`, `outputs/policies/best/policy.pt`). Simulated datasets can be regenerated with
 `scripts/so101_gen_data.py`. Tests that need the model or lab data skip when it is missing.
 
 ## Main commands

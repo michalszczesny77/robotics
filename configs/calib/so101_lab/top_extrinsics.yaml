@@ -1,0 +1,17 @@
+camera: top
+mount: static
+parent: world
+T_parent_camera:
+- [0.0138739, -0.894684636, 0.446482829, 0.038056521]
+- [-0.999754176, -0.004688895, 0.021670279, 0.129346756]
+- [-0.017294555, -0.446673724, -0.894529755, 0.38709568]
+- [0.0, 0.0, 0.0, 1.0]
+board_frame_parent: gripper
+T_parent_board:
+- [1.0, 0.0, 0.0, 0.0]
+- [0.0, 1.0, 0.0, 0.0]
+- [0.0, 0.0, 1.0, 0.0]
+- [0.0, 0.0, 0.0, 1.0]
+residual: {method: 'session check: T_world_board from wrist hand-eye, board flat on
+    table', n_frames: 2, origin_std_mm: 2.3, rot_std_deg: 0.0}
+date: '2026-11-27T18:58:18'
