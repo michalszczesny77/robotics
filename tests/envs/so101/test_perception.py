@@ -114,3 +114,32 @@ def test_objects_yaml_roundtrip(tmp_path, ctx):
         math.hypot(back.cube_xy[0] - layout.cube_xy[0], back.cube_xy[1] - layout.cube_xy[1]) < 1e-3
     )
     assert math.hypot(back.x_xy[0] - layout.x_xy[0], back.x_xy[1] - layout.x_xy[1]) < 1e-3
+
+
+def test_drop_cube_on_x_removes_tape_hit_only():
+    from robotics.envs.so101.perception import drop_cube_on_x
+
+    on_tape = {"present": True, "xy": (0.2982, 0.0584), "yaw": 1.1, "score": 0.8}
+    assert drop_cube_on_x(on_tape, (0.3037, 0.0565))
+    assert not on_tape["present"]
+    apart = {"present": True, "xy": (0.30, 0.185), "yaw": 0.0, "score": 0.8}
+    assert not drop_cube_on_x(apart, (0.3037, 0.0565))
+    assert apart["present"]
+
+
+def test_detect_scene_keeps_cube_placed_on_the_x(monkeypatch):
+    import numpy as np
+
+    from robotics.envs.so101 import perception
+
+    cube = {"present": True, "xy": (0.3037, 0.0565), "yaw": 0.0, "score": 0.9}
+    x = {"present": True, "xy": (0.3037, 0.0565), "yaw": 0.0, "score": 0.9}
+    none = {"present": False, "xy": (0.0, 0.0), "yaw": 0.0, "score": 0.0}
+    monkeypatch.setattr(perception, "ignore_mask", lambda *a: np.zeros((480, 640), bool))
+    monkeypatch.setattr(perception, "arm_mask", lambda *a, **k: np.zeros((480, 640), bool))
+    monkeypatch.setattr(perception, "arena_mask", lambda *a: np.ones((480, 640), bool))
+    monkeypatch.setattr(perception, "detect_cube_cylinder", lambda *a: (dict(cube), dict(none)))
+    monkeypatch.setattr(perception, "detect_x", lambda *a, **k: dict(x))
+    cam = {"size": (640, 480)}
+    det = perception.detect_scene(np.zeros((480, 640, 3), np.uint8), cam, None, {}, 0.0)
+    assert det["cube"]["present"]

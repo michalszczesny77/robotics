@@ -32,8 +32,9 @@ def make_twin() -> So101Twin:
 
 
 class TaskEnv:
-    def __init__(self, twin: So101Twin | None = None):
+    def __init__(self, twin: So101Twin | None = None, grasp_point_m=None):
         self.twin = twin or make_twin()
+        self.grasp_point_m = grasp_point_m
         self.xml_path = TASK_SCENE_XML.with_name(f"task_place_x_{os.getpid()}.xml")
         self.dt = SUBSTEPS * 0.002
 
@@ -49,7 +50,7 @@ class TaskEnv:
         self.data = mujoco.MjData(self.model)
         mujoco.mj_resetDataKeyframe(self.model, self.data, 0)
         mujoco.mj_forward(self.model, self.data)
-        self.kin = ScriptedArm(self.model, self.data)
+        self.kin = ScriptedArm(self.model, self.data, self.grasp_point_m)
         body = lambda name: self.model.body(name).id  # noqa: E731
         self.cube_id, self.cyl_id = body("cube"), body("cylinder")
         geom = lambda name: self.model.geom(name).id  # noqa: E731

@@ -1,10 +1,11 @@
-# Lab calibration of the SO-101 setup (2026-11-27). Copy to so101_twin.local.yaml to use it,
+# Lab calibration of the SO-101 setup (2026-11-27; top camera and grasp point 2026-12-01). Copy to so101_twin.local.yaml to use it,
 # together with the camera calibration: cp configs/calib/so101_lab/* outputs/calib/
 # Values are specific to this arm, its wrist camera mount and the lab table; re-check with
 # scripts/so101_session_check.py at the start of every session.
 twin:
   table_z: 0.0091  # table plane in the robot base frame (m)
   tip_offset_m: [-0.0207, -0.0008, 0.0028]  # kinematic fit kin_all (23 touches, 4 points)
+  grasp_point_m: [0.015, 0.0, -0.088]  # real jaw centre aimed by the expert (2026-12-01)
   joint_map:  # zero offsets from the same fit
     shoulder_pan: {offset_deg: -5.0}
     shoulder_lift: {offset_deg: -2.92}

@@ -8,6 +8,9 @@ twin:
   model_path: data/models/so101/scene.xml
   table_z: 0.0           # model base plane; refine with scripts/so101_table_touch.py
   table_margin_m: 0.02
+  # grasp_point_m: [0.015, 0.0, -0.088]  # jaw centre in the gripper frame, aimed by the expert.
+  # Default (sim) is 0.009 along x; the real arm grasps better at 0.015 (measured 2026-12-01 from
+  # hand-taught grasps). Set it in the local config; the real run passes it to the shadow sim.
   joint_map:            # model_rad = sign * radians(real_deg) + radians(offset_deg)
     # Starting guess: real 0 deg = mid of calibrated range, offset = mid of model range.
     # Signs unverified. Tune by hand in mode A (move arm, compare twin) before jogging.

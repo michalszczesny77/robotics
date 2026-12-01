@@ -63,6 +63,31 @@ RETREAT_MIN_LIFT_M = 0.02
 HOME_STEP_RAD = 0.05
 HOME_TOL_RAD = 0.06
 CUBE_LOST_M = 0.06
+# Wrist-camera hover refinement (real arm only, see ExpertPolicy.wrist_refiner): at the hover above
+# the cube the arm stands still, the wrist camera re-measures cube xy and yaw, the grasp is
+# re-planned, and this repeats until the correction is small.
+MAX_REFINE_ROUNDS = 2
+REFINE_DONE_XY_M = 0.003
+REFINE_DONE_YAW_RAD = math.radians(4)
+REFINE_MIN_STEPS = 8
+REFINE_STILL_STEPS = 5
+REFINE_STILL_RAD = 0.004
+REFINE_TIMEOUT_STEPS = 125
+# A shift above this is only trusted after a second wrist measurement at the new hover: the arm
+# never descends on an unverified big correction (one extra round beyond MAX_REFINE_ROUNDS).
+REFINE_BIG_XY_M = 0.008
+REFINE_BIG_YAW_RAD = math.radians(8)
+REFINE_VERIFY_EXTRA_ROUNDS = 1
+# Real arm only (Expert.real_arm): the servos sag up to ~1 cm under load, so a waypoint is also
+# done when its segment is fully commanded, the arm stands still and the grasp point is within
+# STALL_ARRIVE_M. Without this each high waypoint costs the full phase timeout (8 s).
+STALL_ARRIVE_M = 0.02
+STALL_PLACE_XY_M = 0.01
+STALL_STILL_STEPS = 5
+# The way home first rises straight to the home grasp point; the joint-space sweep
+# from a low pose (cube at the X) dips the jaws to the table margin.
+HOME_GRASP_XY_TOL_M = 0.01
+HOME_GRASP_Z_TOL_M = 0.012
 
 
 def _angle_diff(a, b):
@@ -112,6 +137,17 @@ class Expert:
         self.phase_steps = 0
         self.settled = 0
         self.seg = None
+        self.refine_enabled = False
+        self.real_arm = False
+        self._still = 0
+        self._q_prev = None
+        self._home_gp = None
+        self._home_risen = False
+        self.refine_round = 0
+        self.refine_log = []
+        self._verify_pending = False
+        self._q_history = []
+        self.cube_yaw = float(layout.cube_yaw)
         if self.idle:
             return
         refusal = self._plan_grasp(np.asarray(layout.cube_xy, float), layout.cube_yaw)
@@ -169,6 +205,7 @@ class Expert:
         # A square cube in a parallel gripper is 90 deg symmetric: of the four grasp faces take the
         # one needing the smallest wrist roll change, never leaving the window around home roll.
         self.cube_xy = cube_xy
+        self.cube_yaw = float(cube_yaw)
         goal = np.array([cube_xy[0], cube_xy[1], self.grasp_z])
         tangent = math.atan2(goal[1], goal[0]) + math.pi / 2
         roll_now = float(self.env.data.qpos[ROLL])
@@ -219,6 +256,8 @@ class Expert:
             self._refuse("gave_up")
             return
         self.attempts += 1
+        self.refine_round = 0
+        self._verify_pending = False
         cube = self.env.cube_pos()
         rot = self.env.data.xmat[self.env.cube_id].reshape(3, 3)
         refusal = self._plan_grasp(cube[:2].copy(), math.atan2(rot[1, 0], rot[0, 0]))
@@ -228,6 +267,68 @@ class Expert:
         else:
             self._refuse(refusal)
 
+    def refine_ready(self) -> bool:
+        """At the hover with the wrist camera waiting for a measurement: the arm has stood still."""
+        if self.phase != "refine" or self.phase_steps < REFINE_MIN_STEPS:
+            return False
+        recent = self._q_history[-REFINE_STILL_STEPS:]
+        if len(recent) < REFINE_STILL_STEPS:
+            return False
+        return float(np.ptp(np.array(recent), axis=0).max()) <= REFINE_STILL_RAD
+
+    def apply_refinement(self, xy, yaw) -> dict:
+        """Re-plan the grasp on the wrist-camera cube estimate. Returns what changed; the caller
+        moves the shadow cube to xy/yaw when info["applied"]."""
+        old = (self.cube_xy, self.cube_yaw, self.roll_offset, self.q_grasp, self.approach_xy)
+        dxy = float(np.linalg.norm(np.asarray(xy, float) - self.cube_xy))
+        dyaw = _angle_diff(yaw, self.cube_yaw)
+        dyaw = (dyaw + math.pi / 4) % (math.pi / 2) - math.pi / 4
+        refusal = self._plan_grasp(np.asarray(xy, float), yaw)
+        if refusal is not None:
+            self.cube_xy, self.cube_yaw, self.roll_offset, self.q_grasp, self.approach_xy = old
+            return self.skip_refinement(f"plan {refusal}")
+        self.refine_round += 1
+        converged = dxy < REFINE_DONE_XY_M and abs(dyaw) < REFINE_DONE_YAW_RAD
+        big = dxy > REFINE_BIG_XY_M or abs(dyaw) > REFINE_BIG_YAW_RAD
+        info = {
+            "applied": True,
+            "dxy_m": dxy,
+            "dyaw_deg": math.degrees(dyaw),
+            "round": self.refine_round,
+        }
+        self.refine_log.append(info)
+        self._verify_pending = big
+        if big and self.refine_round >= MAX_REFINE_ROUNDS + REFINE_VERIFY_EXTRA_ROUNDS:
+            info["reason"] = "shift still large after the verification round"
+            self._refuse("refused_unverified_shift")
+        elif big or not (converged or self.refine_round >= MAX_REFINE_ROUNDS):
+            self._set_phase("reach")
+        else:
+            self._set_phase("descend")
+        return info
+
+    def skip_refinement(self, reason) -> dict:
+        info = {"applied": False, "reason": reason, "round": self.refine_round}
+        self.refine_log.append(info)
+        if self._verify_pending:
+            info["reason"] = f"{reason}; the last big shift stayed unverified"
+            self._refuse("refused_unverified_shift")
+        else:
+            self._set_phase("descend")
+        return info
+
+    def reach_limit_m(self, xy, z):
+        """Largest radius at the direction of xy where the arm still reaches height z, or None."""
+        xy = np.asarray(xy, float)
+        radius = float(np.linalg.norm(xy))
+        if radius < 1e-6:
+            return None
+        for r in np.arange(radius, 0.05, -0.01):
+            point = np.array([*(xy * r / radius), z])
+            if self._solve_pose(point, self._seeds(point, self.q_grasp[ROLL])) is not None:
+                return float(r)
+        return None
+
     def _yaw(self, pos):
         return math.atan2(pos[1], pos[0]) + math.pi / 2 + self.roll_offset
 
@@ -236,6 +337,8 @@ class Expert:
         self.phase = name
         self.phase_steps = 0
         self.seg = None
+        self._still = 0
+        self._home_risen = False
 
     def _q_actual(self):
         return self.env.data.qpos[:ARM_DOF].copy()
@@ -251,6 +354,7 @@ class Expert:
         seg = self.seg
         vec = seg["goal"] - seg["start"]
         length = float(np.linalg.norm(vec))
+        seg["length"] = length
         if length < 1e-6:
             point = seg["goal"]
         else:
@@ -283,6 +387,32 @@ class Expert:
         gp = self.kin.grasp_point()
         goal = np.asarray(goal, float)
         return float(np.linalg.norm(gp[:2] - goal[:2])) <= xy_tol and abs(gp[2] - goal[2]) <= z_tol
+
+    def _arrived(
+        self, goal, xy_tol=XY_TOL_M, z_tol=Z_TOL_M, stall_xy=STALL_ARRIVE_M, stall_z=STALL_ARRIVE_M
+    ):
+        # stall_xy None: the stall arrival ignores xy (vertical moves, only the height matters).
+        if self._reached(goal, xy_tol, z_tol):
+            return True
+        seg = self.seg
+        if not self.real_arm or seg is None or seg["s"] < seg.get("length", math.inf):
+            return False
+        if self._still < STALL_STILL_STEPS:
+            return False
+        gp = self.kin.grasp_point()
+        goal = np.asarray(goal, float)
+        if abs(gp[2] - goal[2]) > stall_z:
+            return False
+        return stall_xy is None or float(np.linalg.norm(gp[:2] - goal[:2])) <= stall_xy
+
+    def _home_grasp_point(self):
+        if self._home_gp is None:
+            s = self.kin.scratch
+            s.qpos[:] = self.env.data.qpos
+            s.qpos[:ARM_DOF] = self.env.home_ctrl[:ARM_DOF]
+            mujoco.mj_kinematics(self.kin.model, s)
+            self._home_gp = self.kin.grasp_point(s)
+        return self._home_gp
 
     def _gripper(self):
         return float(self.env.data.qpos[ARM_DOF])
@@ -321,6 +451,10 @@ class Expert:
     def act(self) -> np.ndarray:
         env = self.env
         self.phase_steps += 1
+        q_now = self._q_actual()
+        moved = None if self._q_prev is None else float(np.abs(q_now - self._q_prev).max())
+        self._still = self._still + 1 if moved is not None and moved <= REFINE_STILL_RAD else 0
+        self._q_prev = q_now
         self._sync_phase()
         phase = self.phase
         if phase in ("lift", "carry", "place") and (self._cube_lost() or not self._holding()):
@@ -329,16 +463,26 @@ class Expert:
         cube = env.cube_pos()
         if phase == "idle":
             pass
-        elif phase == "reach":
+        elif phase in ("reach", "refine"):
             self.cmd[ARM_DOF] = GRIPPER_OPEN
             # Straight line at height to above the cube, never a joint-space sweep through the
             # table; a low start (regrasp) first rises toward it.
             approach = [self.approach_xy[0], self.approach_xy[1], self.transit_z]
             self._move_cartesian(approach, FREE_SPEED)
-            if self._reached(approach, xy_tol=REACH_XY_TOL_M, z_tol=0.015) or (
+            if phase == "refine":
+                # Hold the hover until the wrist camera has measured (ExpertPolicy), or give up.
+                self._q_history.append(self._q_actual())
+                if self.phase_steps > REFINE_TIMEOUT_STEPS:
+                    self.skip_refinement("hover did not settle")
+            elif self._arrived(approach, xy_tol=REACH_XY_TOL_M, z_tol=0.015) or (
                 self.phase_steps > PHASE_TIMEOUT_STEPS
             ):
-                self._set_phase("descend")
+                rounds = MAX_REFINE_ROUNDS
+                if self._verify_pending:
+                    rounds += REFINE_VERIFY_EXTRA_ROUNDS
+                use_wrist = self.refine_enabled and self.refine_round < rounds
+                self._set_phase("refine" if use_wrist else "descend")
+                self._q_history = []
         elif phase == "descend":
             goal = [cube[0], cube[1], self.grasp_z]
             self._move_cartesian(goal, FINE_SPEED)
@@ -360,19 +504,25 @@ class Expert:
         elif phase == "lift":
             goal = [self.lift_xy[0], self.lift_xy[1], self.carry_z]
             self._move_cartesian(goal, FINE_SPEED * 1.3)
-            if self._reached(goal, z_tol=0.006) or self.phase_steps > PHASE_TIMEOUT_STEPS:
+            if (
+                self._arrived(goal, z_tol=0.006, stall_xy=None)
+                or self.phase_steps > PHASE_TIMEOUT_STEPS
+            ):
                 self._set_phase("carry")
         elif phase == "carry":
             goal = [self.carry_xy[0], self.carry_xy[1], self.carry_z]
             self._move_cartesian(goal, CARRY_SPEED)
-            if self._reached(goal, xy_tol=0.006, z_tol=0.008) or (
+            if self._arrived(goal, xy_tol=0.006, z_tol=0.008, stall_xy=None) or (
                 self.phase_steps > PHASE_TIMEOUT_STEPS
             ):
                 self._set_phase("place")
         elif phase == "place":
             goal = [self.x_xy[0], self.x_xy[1], self.grasp_z + PLACE_LIFT_M]
             self._move_cartesian(goal, FINE_SPEED)
-            if self._reached(goal, xy_tol=0.006) or self.phase_steps > PHASE_TIMEOUT_STEPS:
+            if (
+                self._arrived(goal, xy_tol=0.006, stall_xy=STALL_PLACE_XY_M)
+                or self.phase_steps > PHASE_TIMEOUT_STEPS
+            ):
                 self._set_phase("release")
         elif phase == "release":
             self.cmd[ARM_DOF] = GRIPPER_OPEN
@@ -387,14 +537,24 @@ class Expert:
             goal = [self.x_xy[0], self.x_xy[1], self.retreat_z]
             low = self.kin.grasp_point()[2] < self.grasp_z + RETREAT_SLOW_M
             self._move_cartesian(goal, FINE_SPEED if low else FREE_SPEED)
-            if self._reached(goal, xy_tol=0.02, z_tol=RETREAT_TOL_M) or (
+            if self._arrived(goal, xy_tol=0.02, z_tol=RETREAT_TOL_M, stall_xy=None) or (
                 self.phase_steps > PHASE_TIMEOUT_STEPS
             ):
                 self._set_phase("home")
         elif phase in ("home", "refused"):
             home = env.home_ctrl
             self.cmd[ARM_DOF] = home[ARM_DOF]
-            remaining = self._move_joints(home[:ARM_DOF], HOME_STEP_RAD)
+            if phase == "home" and self.real_arm and not self._home_risen:
+                goal = self._home_grasp_point()
+                self._move_cartesian(goal, FREE_SPEED)
+                if (
+                    self._arrived(goal, HOME_GRASP_XY_TOL_M, HOME_GRASP_Z_TOL_M)
+                    or self.phase_steps > PHASE_TIMEOUT_STEPS
+                ):
+                    self._home_risen = True
+                remaining = math.inf
+            else:
+                remaining = self._move_joints(home[:ARM_DOF], HOME_STEP_RAD)
             if phase == "home" and remaining < HOME_TOL_RAD:
                 self._set_phase("done")
                 self.status = "done"

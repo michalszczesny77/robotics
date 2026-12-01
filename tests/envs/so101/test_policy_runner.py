@@ -9,19 +9,28 @@ import pytest
 
 from robotics.envs.so101.arm import JOINTS
 from robotics.envs.so101.policy_runner import (
+    HOME_RETURN_TOL_DEG,
+    RECOVER_HOME_SPEED_DEG_S,
+    RECOVER_HOME_TOL_DEG,
     RECOVER_LIFT_FALLBACK_DEG,
     RECOVER_LIFT_M,
+    RECOVER_LIFT_MAX_M,
     RECOVER_OPEN_DEG,
+    REDETECT_AT_DEG,
+    REDETECT_SETTLE_S,
+    _recover_lift_dz,
     confirm_real,
     lift_pose,
     load_objects_yaml,
     move_to_home,
     near_home,
     redetect_layout,
+    refusal_message,
     run_real,
     run_real_episode,
     run_with_retries,
     safe_command,
+    should_retry,
     write_attempt_meta,
 )
 from robotics.envs.so101.task_scene import HOME_CTRL, TaskLayout
@@ -604,3 +613,257 @@ def test_lift_pose_raises_tip_straight_up():
     after = np.array(tip_position(twin, lift_pose(twin, grasp)))
     assert after[2] - before[2] == pytest.approx(RECOVER_LIFT_M, abs=0.005)
     assert np.hypot(*(after[:2] - before[:2])) < 0.01
+
+
+class RefusingPolicy:
+    status = "refused_cube_reach"
+
+    def reset(self):
+        pass
+
+    def act(self, joints_deg, scene):
+        return np.asarray(joints_deg, dtype=np.float32)
+
+
+@pytest.mark.skipif(not HAS_MODEL, reason="run scripts/so101_fetch_model.py to download the model")
+def test_refusal_ends_try_at_once_with_reason_and_reach_hint():
+    twin, home = _home_twin()
+    arm = FakeArm(home)
+    lines = []
+    outcome = run_real_episode(
+        arm,
+        twin,
+        RefusingPolicy(),
+        TaskLayout(cube_xy=(0.31, 0.05), cube_present=True),
+        hz=100,
+        speed_limit_deg_s=300,
+        range_margin_deg=0,
+        max_seconds=40.0,
+        stop_event=threading.Event(),
+        send=True,
+        print_fn=lines.append,
+    )
+    assert outcome["status"] == "refused"
+    assert outcome["seconds"] < 5.0
+    assert not should_retry(outcome)
+    text = "\n".join(lines)
+    assert "cube out of reach at r=0.31 m" in text
+    assert "move it closer to the base" in text
+    assert "WARNING" not in text
+    assert "Phase times" in text
+
+
+@pytest.mark.skipif(not HAS_MODEL, reason="run scripts/so101_fetch_model.py to download the model")
+def test_missed_grasp_reports_phase_times():
+    twin, home = _home_twin()
+    outcome = _episode(EmptyGripperArm(home), twin, home)
+    assert {"approach_s", "grasp_s", "back_off_s"} <= set(outcome["phases"])
+
+
+def test_refusal_message_only_for_refusals():
+    layout = TaskLayout(cube_xy=(0.2, 0.0), cube_present=True)
+    assert refusal_message("active", layout) is None
+    assert refusal_message("refused_x_reach", layout).startswith("REFUSED: X out of reach")
+    assert "wrist roll" in refusal_message("refused_roll", layout)
+
+
+class GivesUpAfterMovingPolicy:
+    def __init__(self, home):
+        self.home = np.asarray(home, dtype=np.float32)
+        self.calls = 0
+        self.status = "active"
+
+    def reset(self):
+        pass
+
+    def act(self, joints_deg, scene):
+        self.calls += 1
+        out = self.home.copy()
+        if self.calls > 10:
+            self.status = "gave_up"
+        else:
+            out[JOINTS.index("shoulder_lift")] += 20.0
+        return out
+
+
+@pytest.mark.skipif(not HAS_MODEL, reason="run scripts/so101_fetch_model.py to download the model")
+def test_gave_up_after_moving_backs_off_with_fast_home_move(monkeypatch):
+    from robotics.envs.so101 import policy_runner
+
+    twin, home = _home_twin()
+    calls = []
+
+    def spy(arm, home_deg, **kwargs):
+        calls.append(kwargs)
+        arm.set_goal_deg({j: float(home_deg[i]) for i, j in enumerate(JOINTS)})
+        return True
+
+    monkeypatch.setattr(policy_runner, "move_to_home", spy)
+    outcome = run_real_episode(
+        FakeArm(home),
+        twin,
+        GivesUpAfterMovingPolicy([home[j] for j in JOINTS]),
+        TaskLayout(cube_xy=(0.2, 0.0), cube_present=True),
+        hz=100,
+        speed_limit_deg_s=300,
+        range_margin_deg=0,
+        max_seconds=5.0,
+        stop_event=threading.Event(),
+        send=True,
+        print_fn=lambda *_: None,
+    )
+    assert outcome["status"] == "refused"
+    assert "back_off_s" in outcome["phases"]
+    assert len(calls) == 1
+    assert calls[0]["speed_deg_s"] == RECOVER_HOME_SPEED_DEG_S
+    assert calls[0]["tol_deg"] == RECOVER_HOME_TOL_DEG
+
+
+class UnsafeTwin(SafeTwin):
+    def is_pose_safe(self, joints_deg):
+        return False
+
+    def table_clearance_m(self, joints_deg):
+        # any move of the lift joints reads as getting closer to the table
+        return -(abs(joints_deg["shoulder_lift"]) + abs(joints_deg["elbow_flex"]))
+
+
+@pytest.mark.skipif(not HAS_MODEL, reason="run scripts/so101_fetch_model.py to download the model")
+def test_back_off_holds_when_the_lift_fails_and_never_opens_the_gripper():
+    from robotics.envs.so101.policy_runner import back_off_and_home
+
+    twin, home = _home_twin()
+    pose = dict(home)
+    pose["shoulder_lift"] += 30.0
+    arm = FakeArm(pose)
+    lines = []
+    ok = back_off_and_home(
+        arm,
+        UnsafeTwin(twin._inner),
+        100,
+        300,
+        0,
+        threading.Event(),
+        print_fn=lines.append,
+    )
+    assert ok is False
+    assert any("lift failed, holding; move the arm by hand" in line for line in lines)
+    assert all(g["gripper"] == pose["gripper"] for g in arm.goals)
+
+
+def test_retries_stop_when_the_arm_did_not_get_home():
+    attempts = []
+
+    def run_attempt(layout, attempt):
+        attempts.append(attempt)
+        return {"status": "unsafe", "grasp_attempted": True, "recovered": False}
+
+    outcome = run_with_retries(
+        TaskLayout(), run_attempt, lambda previous: previous, 3, print_fn=lambda *_: None
+    )
+    assert attempts == [1]
+    assert outcome["status"] == "unsafe"
+
+
+@pytest.mark.skipif(not HAS_MODEL, reason="run scripts/so101_fetch_model.py to download the model")
+def test_recover_lift_dz_stays_between_bounds():
+    twin, home = _home_twin()
+    dz = _recover_lift_dz(twin, home)
+    assert RECOVER_LIFT_M <= dz <= RECOVER_LIFT_MAX_M
+    assert _recover_lift_dz(object(), home) == RECOVER_LIFT_M
+
+
+def test_redetect_constants_wait_for_settled_home():
+    assert REDETECT_AT_DEG == HOME_RETURN_TOL_DEG
+    assert REDETECT_SETTLE_S >= 0.2
+
+
+@pytest.mark.skipif(not HAS_MODEL, reason="run scripts/so101_fetch_model.py to download the model")
+def test_lift_pose_near_table_really_lifts_not_the_small_fallback():
+    from robotics.envs.so101.config import load_config
+    from robotics.envs.so101.twin import tip_position
+
+    cfg = load_config()
+    twin = So101Twin(
+        cfg["twin"]["model_path"], cfg["twin"].get("joint_map"), cfg["twin"]["table_z"]
+    )
+    # Lab 2026-12-01 181010 try 1: unsafe stop with the tip 1 mm above the table at r=0.19 m.
+    low = dict(zip(JOINTS, [-9.8, 25.5, 14.8, 87.7, -112.6, -32.5], strict=True))
+    before = np.array(tip_position(twin, low))
+    lifted = lift_pose(twin, low, dz=0.099)
+    after = np.array(tip_position(twin, lifted))
+    assert after[2] - before[2] >= 0.05
+    assert np.hypot(*(after[:2] - before[:2])) < 0.01
+    assert twin.is_pose_safe(lifted)
+
+
+def test_redetect_ignores_cube_candidate_on_the_x(monkeypatch):
+    from robotics.envs.so101 import perception
+
+    twin, home = _home_twin()
+    previous = TaskLayout(cube_xy=(0.2, 0.1), x_xy=(0.3037, 0.0561))
+
+    class FakeStream:
+        def latest(self):
+            return np.zeros((4, 4, 3), np.uint8), 0.0
+
+    det = {
+        "cube": {"present": True, "xy": (0.298, 0.058), "yaw": 0.3, "score": 0.9},
+        "cylinder": {"present": False, "xy": (0.0, 0.0), "yaw": 0.0, "score": 0.0},
+        "x": {"present": False, "xy": (0.0, 0.0), "yaw": 0.0, "score": 0.0},
+    }
+    monkeypatch.setattr(perception, "live_frame_to_bgr", lambda frame, cam: frame)
+    monkeypatch.setattr(perception, "detect_from_frames", lambda *a, **k: det)
+    lines = []
+    layout = redetect_layout(
+        FakeArm(home), twin, {}, FakeStream(), 0.0, previous, collect_s=0.1, print_fn=lines.append
+    )
+    assert layout is None
+    assert any("X tape" in line for line in lines)
+
+
+def test_redetect_uses_few_frames(monkeypatch):
+    from robotics.envs.so101 import perception
+
+    twin, home = _home_twin()
+    seen = []
+
+    class FakeStream:
+        def latest(self):
+            return np.zeros((4, 4, 3), np.uint8), 0.0
+
+    def fake_detect(frames, *a, **k):
+        seen.append(len(frames))
+        return {
+            "cube": {"present": True, "xy": (0.2, 0.1), "yaw": 0.0, "score": 0.9},
+            "cylinder": {"present": False, "xy": (0.0, 0.0), "yaw": 0.0, "score": 0.0},
+            "x": {"present": True, "xy": (0.3, 0.05), "yaw": 0.0, "score": 0.9},
+        }
+
+    monkeypatch.setattr(perception, "live_frame_to_bgr", lambda frame, cam: frame)
+    monkeypatch.setattr(perception, "detect_from_frames", fake_detect)
+    previous = TaskLayout(cube_xy=(0.2, 0.1), x_xy=(0.3, 0.05))
+    layout = redetect_layout(FakeArm(home), twin, {}, FakeStream(), 0.0, previous, collect_s=0.3)
+    assert layout is not None and layout.cube_xy == (0.2, 0.1)
+    assert seen == [3]
+
+
+def test_redetect_keeps_cube_on_x_when_previous_cube_was_on_x(monkeypatch):
+    from robotics.envs.so101 import perception
+
+    twin, home = _home_twin()
+    previous = TaskLayout(cube_xy=(0.30, 0.058), x_xy=(0.3037, 0.0561))
+
+    class FakeStream:
+        def latest(self):
+            return np.zeros((4, 4, 3), np.uint8), 0.0
+
+    det = {
+        "cube": {"present": True, "xy": (0.298, 0.058), "yaw": 0.3, "score": 0.9},
+        "cylinder": {"present": False, "xy": (0.0, 0.0), "yaw": 0.0, "score": 0.0},
+        "x": {"present": False, "xy": (0.0, 0.0), "yaw": 0.0, "score": 0.0},
+    }
+    monkeypatch.setattr(perception, "live_frame_to_bgr", lambda frame, cam: frame)
+    monkeypatch.setattr(perception, "detect_from_frames", lambda *a, **k: det)
+    layout = redetect_layout(FakeArm(home), twin, {}, FakeStream(), 0.0, previous, collect_s=0.1)
+    assert layout is not None and layout.cube_present

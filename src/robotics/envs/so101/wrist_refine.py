@@ -1,6 +1,7 @@
 """Refine the cube pose (xy, yaw mod 90) from one wrist-camera frame and the arm joints."""
 
 import math
+import time
 
 import cv2
 import numpy as np
@@ -25,6 +26,14 @@ ROI_PAD_PX = 30
 CLIPPED_SCORE_FACTOR = 0.5  # cube cut by the image border or the jaw mask: yaw unreliable
 YAW_GRID_DEG = 6.0
 HALF_PI = math.pi / 2
+PRIOR_RADIUS_PX = 160  # blobs farther than this from the expected cube pixel are not the cube
+# Hover correction gates: a view must be unclipped with a clean silhouette fit, and the cube must
+# not have moved more than a top-camera error from where the top camera put it.
+MIN_REFINE_SCORE = 0.6
+MAX_SHIFT_M = 0.02
+MIN_VALID_VIEWS = 2
+MAX_ABS_DYAW_RAD = math.radians(20.0)
+MAX_YAW_SPREAD_RAD = math.radians(8.0)
 
 _CAMERA_CACHE: dict = {}
 
@@ -63,13 +72,17 @@ def _redness(bgr, comp) -> float:
     return float(np.mean((hue <= RED_HUE_MAX) | (hue >= RED_HUE_MIN)))
 
 
-def cube_blob(bgr, ignore) -> np.ndarray | None:
+def cube_blob(bgr, ignore, prior_px=None) -> np.ndarray | None:
     fg = colour_foreground(bgr, ignore)
-    n, labels, stats, _ = cv2.connectedComponentsWithStats(fg.astype(np.uint8), connectivity=8)
+    n, labels, stats, centroids = cv2.connectedComponentsWithStats(
+        fg.astype(np.uint8), connectivity=8
+    )
     best, best_score = None, 0.0
     for i in range(1, n):
         area = int(stats[i, cv2.CC_STAT_AREA])
         if area < MIN_CUBE_PX:
+            continue
+        if prior_px is not None and np.hypot(*(centroids[i] - prior_px)) > PRIOR_RADIUS_PX:
             continue
         comp = labels == i
         score = area * (0.2 + _redness(bgr, comp))
@@ -172,9 +185,12 @@ def silhouette_fit(blob, valid, K, T_world_cam, table_z, init_xy, init_yaw) -> d
     }
 
 
-def refine_cube(frame_rgb, joints_deg, cfg, twin, cam=None, undistort=True) -> dict | None:
+def refine_cube(
+    frame_rgb, joints_deg, cfg, twin, cam=None, undistort=True, prior_xy=None
+) -> dict | None:
     """frame_rgb: wrist frame as CameraStream delivers it (RGB). Returns cube centre xy (base
-    frame), yaw mod 90 deg (rad), score (silhouette IoU) and blob pixel count; None if no cube."""
+    frame), yaw mod 90 deg (rad), score (silhouette IoU) and blob pixel count; None if no cube.
+    prior_xy (base frame): only blobs near where that cube centre projects count as the cube."""
     cam = cam or load_wrist_camera(cfg)
     table_z = float(cfg["twin"].get("table_z", 0.0))
     K = cam["K"]
@@ -182,10 +198,15 @@ def refine_cube(frame_rgb, joints_deg, cfg, twin, cam=None, undistort=True) -> d
     if undistort and np.any(cam["dist"]):
         bgr = cv2.undistort(bgr, K, cam["dist"])
     ignore = jaw_mask(bgr.shape)
-    blob = cube_blob(bgr, ignore)
+    T_world_cam = wrist_camera_world(twin, joints_deg, cam)
+    prior_px = None
+    if prior_xy is not None:
+        centre = np.array([[prior_xy[0], prior_xy[1], table_z + CUBE_SIDE / 2]])
+        pix = project(centre, K, invert(T_world_cam))
+        prior_px = None if pix is None else pix[0]
+    blob = cube_blob(bgr, ignore, prior_px)
     if blob is None:
         return None
-    T_world_cam = wrist_camera_world(twin, joints_deg, cam)
     top = plane_rect_fit(blob, K, T_world_cam, table_z + CUBE_SIDE)
     bottom = plane_rect_fit(blob, K, T_world_cam, table_z)
     if top is None or bottom is None:
@@ -207,3 +228,75 @@ def refine_cube(frame_rgb, joints_deg, cfg, twin, cam=None, undistort=True) -> d
         "bottom_plane": bottom,
         "cam_xyz": tuple(float(v) for v in T_world_cam[:3, 3]),
     }
+
+
+def wrap_half_pi(angle) -> float:
+    return (float(angle) + HALF_PI / 2) % HALF_PI - HALF_PI / 2
+
+
+def mean_yaw_mod_90(yaws) -> float:
+    a = 4.0 * np.asarray(yaws, float)
+    return (math.atan2(np.mean(np.sin(a)), np.mean(np.cos(a))) / 4.0) % HALF_PI
+
+
+def combine_views(results, prior_xy, prior_yaw) -> dict | None:
+    """Merge per-frame refine_cube results into one cube estimate; None if too few clean views.
+    Returns xy, yaw (mod 90 deg), shift dxy (m) and dyaw (rad, wrapped to +-45 deg) vs the prior."""
+    prior = np.asarray(prior_xy, float)
+    good = [
+        r
+        for r in results
+        if r is not None
+        and not r["clipped"]
+        and r["score"] >= MIN_REFINE_SCORE
+        and np.linalg.norm(np.asarray(r["xy"]) - prior) <= MAX_SHIFT_M
+    ]
+    if len(good) < MIN_VALID_VIEWS:
+        return None
+    xy = np.median([r["xy"] for r in good], axis=0)
+    yaws = [r["yaw"] for r in good]
+    yaw = mean_yaw_mod_90(yaws)
+    if max(abs(wrap_half_pi(y - yaw)) for y in yaws) > MAX_YAW_SPREAD_RAD:
+        return None
+    if abs(wrap_half_pi(yaw - prior_yaw)) > MAX_ABS_DYAW_RAD:
+        return None
+    return {
+        "xy": (float(xy[0]), float(xy[1])),
+        "yaw": yaw,
+        "dxy": float(np.linalg.norm(xy - prior)),
+        "dyaw": wrap_half_pi(yaw - prior_yaw),
+        "views": len(good),
+        "score": float(np.mean([r["score"] for r in good])),
+    }
+
+
+class WristRefiner:
+    """Hover correction for the real expert: a few fresh wrist frames -> combined cube estimate.
+    Called with the measured joints (real deg dict) while the arm stands still above the cube."""
+
+    def __init__(self, cfg, twin, stream, frames=3, timeout_s=1.5, min_gap_s=0.1, max_age_s=0.1):
+        self.cfg, self.twin, self.stream = cfg, twin, stream
+        self.frames, self.timeout_s, self.min_gap_s = frames, timeout_s, min_gap_s
+        self.max_age_s = max_age_s
+        self.cam = load_wrist_camera(cfg)
+
+    def _fresh_frames(self):
+        start = time.time()
+        deadline = start + self.timeout_s
+        last_ts = start - self.max_age_s - self.min_gap_s
+        out = []
+        while len(out) < self.frames and time.time() < deadline:
+            frame, ts = self.stream.latest()
+            if frame is not None and ts >= last_ts + self.min_gap_s:
+                out.append(np.asarray(frame).copy())
+                last_ts = ts
+            else:
+                time.sleep(0.02)
+        return out
+
+    def __call__(self, joints_deg, prior_xy, prior_yaw) -> dict | None:
+        results = [
+            refine_cube(f, joints_deg, self.cfg, self.twin, cam=self.cam, prior_xy=prior_xy)
+            for f in self._fresh_frames()
+        ]
+        return combine_views(results, prior_xy, prior_yaw)

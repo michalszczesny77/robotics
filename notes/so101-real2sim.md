@@ -70,6 +70,13 @@ gripper open/close recording (no objects) for sim2real of the gripper.
 - Objects 20-30 cm in front of the robot, at least 10 cm from the base, 5 cm apart.
 - Move slowly around the objects from all 4 sides and at 2 heights.
 
+## Grasp point (sim vs real)
+`grasp_point_m` (twin config, gripper frame) is the jaw centre the scripted expert aims with.
+Sim default `[0.009, 0, -0.088]`; real arm `[0.015, 0, -0.088]`, measured 2026-12-01 from
+hand-taught grasps. Set in the local config (`configs/envs/so101_twin.local.yaml`); the sim keeps
+the default, so sim datasets are unaffected. The missed-grasp note reports the error of this
+point to the cube, not of the closed-jaw tip.
+
 ## Known issues
 - Round vs box classification from the hull is weak; snapping to known primitives decides.
 - Raw hull heights are 0.5-1 cm low (voxel tops); snapping fixes known objects.

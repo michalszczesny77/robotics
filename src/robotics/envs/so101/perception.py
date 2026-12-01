@@ -64,6 +64,7 @@ X_DARK_RATIO = 0.65  # V / local table V; tape 0.35-0.45
 X_MAX_CHROMA = 24.0
 X_MAX_SOLIDITY = 0.85  # blob area / convex hull; a 48x15 mm X is about 0.7
 X_GAP_PX = 3
+CUBE_X_MIN_DIST_M = 0.035  # a cube never sits on the X tape; a hit there is the tape itself
 X_LIKE_MAX_FRACTION = 0.4  # cube/cylinder blobs mostly made of X-like dark pixels are tape
 WEAK_KIND_SCORE = 0.52
 ZERO_DIST = np.zeros(5)
@@ -791,6 +792,20 @@ def detect_x(img, cam, table_z, ignore_mask, arm=None):
         if score > best["score"]:
             best = {"present": True, "xy": (fx, fy), "yaw": yaw, "score": score}
     return best
+
+
+def drop_cube_on_x(cube, x_xy, min_dist=None) -> bool:
+    # Lab 2026-12-01 run 20261201_181010 try 2: the re-detect put the cube 5 mm from the X tape.
+    min_dist = CUBE_X_MIN_DIST_M if min_dist is None else min_dist
+    if not cube["present"]:
+        return False
+    if math.hypot(cube["xy"][0] - x_xy[0], cube["xy"][1] - x_xy[1]) >= min_dist:
+        return False
+    cube["present"] = False
+    cube["xy"] = (0.0, 0.0)
+    cube["yaw"] = 0.0
+    cube["score"] = 0.0
+    return True
 
 
 def detect_scene(img, cam, twin, joints_deg, table_z):

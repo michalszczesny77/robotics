@@ -6,14 +6,17 @@ from pathlib import Path
 
 from robotics.envs.so101.arm import JOINTS
 from robotics.envs.so101.bc_policy import BCPolicy
+from robotics.envs.so101.clear_view import clear_view_poses, move_clear
 from robotics.envs.so101.config import DEFAULT_CONFIG_PATH, load_config
 from robotics.envs.so101.episode_recorder import EpisodeRecorder
 from robotics.envs.so101.policy_runner import (
+    add_meta_fields,
     confirm_real,
     home_real_deg,
     load_objects_yaml,
     move_to_home,
     near_home,
+    pose_step_check,
     redetect_layout,
     run_real,
     run_with_retries,
@@ -42,6 +45,11 @@ def parse_args():
         "--expert",
         action="store_true",
         help="run the scripted expert instead of a learned policy (same perception and safety)",
+    )
+    p.add_argument(
+        "--no-wrist-refine",
+        action="store_true",
+        help="real expert: skip the wrist-camera hover correction of cube xy and wrist roll",
     )
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--sim", dest="mode", action="store_const", const="sim", default="sim")
@@ -82,6 +90,11 @@ def parse_args():
         help="real watch: run all eval layouts x trials-per-layout",
     )
     p.add_argument("--trials-per-layout", type=int, default=10)
+    p.add_argument(
+        "--no-clear-view",
+        action="store_true",
+        help="real: never park the arm out of the top camera view to look for a hidden cube",
+    )
     p.add_argument(
         "--max-attempts",
         type=int,
@@ -211,6 +224,18 @@ def log_yaml_run(
     )
 
 
+def attach_wrist_refine(args, cfg, twin, policy, extra_streams) -> None:
+    if not args.expert or args.no_wrist_refine:
+        return
+    if "wrist" not in extra_streams:
+        print("Wrist refine off: no wrist camera stream, grasping on the top-camera estimate.")
+        return
+    from robotics.envs.so101.wrist_refine import WristRefiner
+
+    policy.wrist_refiner = WristRefiner(cfg, twin, extra_streams["wrist"])
+    print("Wrist refine on: hover above the cube, re-measure with the wrist camera, then grasp.")
+
+
 def open_wrist_stream(cfg, cams) -> dict:
     from robotics.envs.so101.cameras import CameraStream
 
@@ -279,6 +304,7 @@ def run_watch_real(args, cfg, policy, twin, arm, trial_logger: TrialLogger | Non
     )
     stream.start()
     extra_streams = open_wrist_stream(cfg, cams) if args.camera_name != "wrist" else {}
+    attach_wrist_refine(args, cfg, twin, policy, extra_streams)
     stop_event = threading.Event()
     print("Watch loop: place blocks and tape the X. Ctrl+C (or Esc in the camera window) stops.")
     send = not args.dry_run
@@ -294,7 +320,9 @@ def run_watch_real(args, cfg, policy, twin, arm, trial_logger: TrialLogger | Non
             measured = arm.read_positions_deg()
             if not near_home([measured[j] for j in JOINTS], home, args.home_tol_deg):
                 print("Moving to home pose at 20 deg/s...")
-                if not move_to_home(arm, home, stop_event=stop_event):
+                if not move_to_home(
+                    arm, home, stop_event=stop_event, step_check=pose_step_check(twin)
+                ):
                     sys.exit("Could not reach home pose.")
         if args.protocol:
             run_protocol(
@@ -335,6 +363,7 @@ def run_watch_real(args, cfg, policy, twin, arm, trial_logger: TrialLogger | Non
             policy_path=args.policy,
             extra_streams=extra_streams,
             max_attempts=args.max_attempts,
+            clear_view=not args.no_clear_view,
         )
     except (KeyboardInterrupt, StopSession):
         stop_event.set()
@@ -446,6 +475,7 @@ def run_protocol(
                 policy_path=args.policy,
                 extra_streams=extra_streams,
                 max_attempts=args.max_attempts,
+                clear_view=not args.no_clear_view,
             )
             global_trial += 1
         if trial_logger is not None:
@@ -465,8 +495,10 @@ def main():
         from robotics.envs.so101.expert_policy import ExpertPolicy
 
         args.policy = "expert"
-        twin = build_twin(load_config(args.config)) if args.mode == "real" else None
-        policy = ExpertPolicy(twin=twin)
+        real_cfg = load_config(args.config) if args.mode == "real" else None
+        twin = build_twin(real_cfg) if real_cfg else None
+        grasp_point_m = real_cfg["twin"].get("grasp_point_m") if real_cfg else None
+        policy = ExpertPolicy(twin=twin, grasp_point_m=grasp_point_m)
     else:
         policy = BCPolicy.load(args.policy)
         policy.replan_every = args.replan_every
@@ -546,6 +578,7 @@ def main():
         )
         stream.start()
         extra_streams = open_wrist_stream(cfg, cams) if args.camera_name != "wrist" else {}
+        attach_wrist_refine(args, cfg, twin, policy, extra_streams)
         from robotics.envs.so101.watch import _run_output_root
 
         run_root = _run_output_root()
@@ -602,10 +635,27 @@ def main():
         def redetect(previous):
             if stop_event.is_set():
                 return None
-            return redetect_layout(arm, twin, cam_cal, stream, table_z, previous)
+            return redetect_layout(
+                arm,
+                twin,
+                cam_cal,
+                stream,
+                table_z,
+                previous,
+                view_poses=None if args.no_clear_view or not send else clear_view_poses(twin),
+                go_to=lambda pose: move_clear(arm, twin, pose, stop_event=stop_event),
+            )
 
         try:
-            outcome = run_with_retries(layout, run_attempt, redetect, max_attempts)
+            outcome = run_with_retries(
+                layout,
+                run_attempt,
+                redetect,
+                max_attempts,
+                on_redetect=lambda attempt, out: add_meta_fields(
+                    attempt_dirs[attempt], redetect_s=round(out["redetect_s"], 2)
+                ),
+            )
             layout = outcome.pop("final_layout")
             run_dir = attempt_dirs[outcome["attempt"]]
             print(outcome)

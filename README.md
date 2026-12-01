@@ -21,6 +21,14 @@ Project guide (goal, status, how to reproduce, code map): [notes/guide.md](notes
   and stays still without a cube (`scripts/so101_run_policy.py --real --expert`). Every real episode
   is recorded (both cameras and arm log) under `outputs/runs/`. The learned policy grasps but does not
   yet release on the real arm.
+- **Real arm, 2026-12-01:** the top camera matches hand touches to 5 mm on average; the misses came
+  from the grasp point (2 mm clearance to the fixed jaw) and the missing close-range correction.
+  Now the expert hovers above the cube, re-measures it with the wrist camera (xy and yaw, up to 2
+  rounds) and aims a real-arm grasp point (`grasp_point_m`). After a failed try the arm lifts
+  straight up before going home, refusals end the try at once, and when the arm hides the cube from
+  the top camera it turns aside to look (`--no-clear-view` to disable). Two full pick-and-place runs
+  in 22-23 s at 27-28 cm reach; beyond about 29 cm the wrist correction is not reachable yet.
+  `tests/envs/so101/replay` replays the recorded real runs through the live code paths.
 
 ## Setup
 

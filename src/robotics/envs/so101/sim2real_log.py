@@ -102,6 +102,8 @@ def status_default_reason(status: str) -> str | None:
         return "timeout"
     if status == "stopped":
         return "other"
+    if status == "refused":
+        return "no_pick"
     return None
 
 

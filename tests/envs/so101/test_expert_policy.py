@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from robotics.envs.so101.expert import ROLL_GRASP_LIMIT_RAD, Expert
+from robotics.envs.so101.expert import ROLL_GRASP_LIMIT_RAD, TRANSIT_LIFT_M, Expert
 from robotics.envs.so101.expert_policy import ExpertPolicy, layout_from_scene
 from robotics.envs.so101.policy_runner import run_sim
 from robotics.envs.so101.task_env import TaskEnv
@@ -100,3 +100,50 @@ def test_empty_grasp_gives_up_and_returns_home():
     assert policy.status == "gave_up"
     assert policy.expert.attempts == 3
     assert env.at_home()
+
+
+@needs_model
+def test_custom_grasp_point_shifts_grasp_point_only_when_given():
+    default = TaskEnv()
+    default.reset(_layout("L1_blocked_far_cube"))
+    shifted = TaskEnv(grasp_point_m=[0.015, 0.0, -0.088])
+    shifted.reset(_layout("L1_blocked_far_cube"))
+    assert default.kin.grasp_point_m[0] == 0.009
+    rot = shifted.data.xmat[shifted.kin.gripper_body].reshape(3, 3)
+    delta = shifted.kin.grasp_point() - default.kin.grasp_point()
+    assert np.allclose(delta, rot @ [0.006, 0.0, 0.0], atol=1e-6)
+
+
+@needs_model
+def test_way_home_after_release_stays_at_transit_height():
+    # Lab 2026-12-01: the joint-space sweep home from the X dipped the jaws below the table margin.
+    layout = TaskLayout(cube_xy=(0.22, 0.05), x_xy=X_XY, cylinder_present=False)
+    env, expert = _expert(layout)
+    expert.real_arm = True
+    released = False
+    lowest = math.inf
+    for _ in range(900):
+        env.step(expert.act()[:6])
+        released = released or expert.phase == "home"
+        if released:
+            lowest = min(lowest, env.kin.grasp_point()[2] - layout.table_z)
+        if expert.status == "done":
+            break
+    assert expert.status == "done"
+    assert lowest >= TRANSIT_LIFT_M - 0.02
+    assert expert.retreat_z - layout.table_z >= TRANSIT_LIFT_M - 0.02
+
+
+@needs_model
+def test_real_arm_accepts_a_sagged_waypoint_once_still():
+    # Lab 2026-12-01: the real arm hovered 1 cm under the lift goal and waited out the 8 s timeout.
+    layout = TaskLayout(cube_xy=(0.22, 0.05), x_xy=X_XY, cylinder_present=False)
+    env, expert = _expert(layout)
+    goal = env.kin.grasp_point() + [0.0, 0.0, 0.01]
+    expert.seg = {"s": 1.0, "length": 1.0}
+    expert._still = 5
+    assert not expert._arrived(goal, z_tol=0.006)
+    expert.real_arm = True
+    assert expert._arrived(goal, z_tol=0.006)
+    expert._still = 0
+    assert not expert._arrived(goal, z_tol=0.006)

@@ -8,8 +8,10 @@ import numpy as np
 
 from robotics.envs.so101 import perception
 from robotics.envs.so101.arm import JOINTS
+from robotics.envs.so101.clear_view import clear_view_poses, cube_near_arm, move_clear
 from robotics.envs.so101.episode_recorder import EpisodeRecorder
 from robotics.envs.so101.policy_runner import (
+    add_meta_fields,
     home_real_deg,
     near_home,
     redetect_layout,
@@ -30,6 +32,9 @@ WATCH_HZ = 10.0
 STABLE_FRACTION = 0.7
 STILL_FRACTION = 0.8
 ESC_KEY = 27
+# The arm at home hides part of the table from the top camera: with no cube in view, park the
+# arm in a clear-view pose (clear_view.py) and look again, then go home before the run.
+CLEAR_VIEW_AFTER_S = 2.0
 
 
 def _xy_dist(a, b) -> float:
@@ -255,6 +260,7 @@ def watch_real(
     extra_streams: dict | None = None,
     record_hz: float = 10.0,
     max_attempts: int = 3,
+    clear_view: bool = True,
 ) -> None:
     table_z = float(cfg["twin"].get("table_z", 0.0))
     home = home_real_deg(twin)
@@ -269,6 +275,14 @@ def watch_real(
     period = 1.0 / WATCH_HZ
     next_tick = time.monotonic()
     warned_pose = False
+    view_poses = clear_view_poses(twin) if clear_view else []
+    view_pose = None
+    view_tried = 0
+    cube_absent_since = None
+
+    def go_to(pose):
+        return move_clear(arm, twin, pose, stop_event=stop_event, print_fn=print_fn)
+
     try:
         while not stop_event.is_set():
             now = time.monotonic()
@@ -281,7 +295,8 @@ def watch_real(
                 continue
             measured = arm.read_positions_deg()
             obs = np.array([measured[j] for j in JOINTS], dtype=np.float32)
-            if not near_home(obs, home, home_tol_deg):
+            pose_ref = home if view_pose is None else view_pose
+            if not near_home(obs, pose_ref, home_tol_deg):
                 if not warned_pose:
                     print_fn(
                         "Arm not near home: move to the task home pose before scene detection runs."
@@ -300,6 +315,39 @@ def watch_real(
                 if key == ESC_KEY:
                     stop_event.set()
                     break
+            if do_send and clear_view:
+                cube_seen = det["cube"]["present"] and not (
+                    view_pose is None
+                    and cube_near_arm(twin, joints, cam, det["cube"]["xy"], table_z)
+                )
+                if cube_seen:
+                    cube_absent_since = None
+                else:
+                    cube_absent_since = cube_absent_since or now
+                    waited = now - cube_absent_since >= CLEAR_VIEW_AFTER_S
+                    if view_tried < len(view_poses):
+                        if waited:
+                            view_pose = view_poses[view_tried]
+                            view_tried += 1
+                            print_fn(
+                                f"No cube in view: parking the arm out of the top camera view "
+                                f"(pose {view_tried}/{len(view_poses)})."
+                            )
+                            if not go_to(view_pose):
+                                view_pose = None
+                                go_to(home)
+                            tracker = SceneTracker(static_s=static_s)
+                            cube_absent_since = None
+                            next_tick = time.monotonic()
+                        continue
+                    if view_pose is not None and waited:
+                        print_fn("Still no cube: back to home.")
+                        view_pose = None
+                        go_to(home)
+                        tracker = SceneTracker(static_s=static_s)
+                        cube_absent_since = None
+                        next_tick = time.monotonic()
+                        continue
             layout = tracker.stable_layout(now)
             if layout is None or not tracker.is_new(layout):
                 continue
@@ -324,6 +372,13 @@ def watch_real(
                     f"Run scene cube={layout.cube_xy} x={layout.x_xy} "
                     f"cylinder={'yes' if layout.cylinder_present else 'no'}"
                 )
+            if view_pose is not None:
+                print_fn("Scene seen from the side pose: back to home before the run.")
+                view_pose = None
+                go_to(home)
+                next_tick = time.monotonic()
+            view_tried = 0
+            cube_absent_since = None
             run_idx += 1
             attempt_dirs = {}
 
@@ -372,7 +427,16 @@ def watch_real(
             def redetect(previous):
                 if stop_event.is_set():
                     return None
-                return redetect_layout(arm, twin, cam, camera_stream, table_z, previous)
+                return redetect_layout(
+                    arm,
+                    twin,
+                    cam,
+                    camera_stream,
+                    table_z,
+                    previous,
+                    view_poses=view_poses if do_send else None,
+                    go_to=go_to,
+                )
 
             outcome = run_with_retries(
                 layout,
@@ -380,6 +444,9 @@ def watch_real(
                 redetect,
                 max_attempts if do_send else 1,
                 print_fn=print_fn,
+                on_redetect=lambda attempt, out, dirs=attempt_dirs: add_meta_fields(
+                    dirs[attempt], redetect_s=round(out["redetect_s"], 2)
+                ),
             )
             layout = outcome.pop("final_layout")
             run_dir = attempt_dirs[outcome["attempt"]]

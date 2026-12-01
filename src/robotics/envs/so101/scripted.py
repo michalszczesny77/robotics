@@ -30,8 +30,11 @@ def _target_rotation(yaw, pos, tilt=TOOL_TILT_RAD, radial_tilt=False):
 class ScriptedArm:
     """Cartesian scripted motion of the grasp point (gripper pointing down) on a task scene."""
 
-    def __init__(self, model, data):
+    def __init__(self, model, data, grasp_point_m=None):
         self.model = model
+        self.grasp_point_m = (
+            GRASP_POINT_GRIPPER_M if grasp_point_m is None else np.asarray(grasp_point_m, float)
+        )
         self.data = data
         self.scratch = mujoco.MjData(model)
         self.gripper_body = model.body("gripper").id
@@ -44,7 +47,7 @@ class ScriptedArm:
     def grasp_point(self, data=None):
         data = data or self.data
         rot = data.xmat[self.gripper_body].reshape(3, 3)
-        return data.xpos[self.gripper_body] + rot @ GRASP_POINT_GRIPPER_M
+        return data.xpos[self.gripper_body] + rot @ self.grasp_point_m
 
     def _solve(self, seed, pos, yaw, iters=100, radial_tilt=False):
         s = self.scratch
@@ -58,7 +61,7 @@ class ScriptedArm:
             mujoco.mj_kinematics(self.model, s)
             mujoco.mj_comPos(self.model, s)
             rot = s.xmat[self.gripper_body].reshape(3, 3)
-            point = s.xpos[self.gripper_body] + rot @ GRASP_POINT_GRIPPER_M
+            point = s.xpos[self.gripper_body] + rot @ self.grasp_point_m
             err_pos = pos - point
             err_rot = 0.5 * sum(np.cross(rot[:, i], target[:, i]) for i in range(3))
             err_rot -= (1 - TILT_WEIGHT) * (err_rot @ soft) * soft
