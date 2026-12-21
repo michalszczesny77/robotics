@@ -29,10 +29,10 @@ SO-101 follower arm with gripper (USB serial + power), a static `top` USB camera
 4. Plug in the arm (USB + power) and both cameras (prefer direct ports, avoid hubs).
 5. `uv run python scripts/so101_setup.py` (full doctor: camera listing, arm port detection,
    read-only arm probe).
-6. Cameras: if they do not resolve to `top` / `wrist`, run
-   `uv run python scripts/so101_cameras.py --names top,wrist`. It lists USB cameras, opens a contact
-   sheet in Preview, asks which is which and writes the names to the local config. `--dry-run` only
-   lists. `--include-builtin` also shows built-in/phone cameras (excluded by default).
+6. Cameras: run `uv run python scripts/so101_cameras.py --names top,wrist`. It lists USB cameras,
+   opens a contact sheet in Preview, asks which is which and writes the names and USB unique ids to
+   the local config. `--dry-run` only lists. `--include-builtin` also shows built-in/phone cameras
+   (excluded by default). The committed `configs/envs/so101_twin.yaml` only has placeholder ids.
 7. Live view smoke test (read-only, torque stays off, the arm is moved by hand):
    `uv run python scripts/so101_twin.py`. Flags: `--no-cameras`, `--light` (low-load Rerun),
    `--port PORT`, `--jog` (keyboard jog with torque ON, only with an explicit OK). Check that the twin
@@ -54,7 +54,7 @@ Read-only hardware probe: `uv run python scripts/so101_probe.py [--no-cameras]`.
 
 - `configs/envs/so101_twin.local.yaml` is gitignored and deep-merged over
   `configs/envs/so101_twin.yaml`. A `cameras:` section in the local file REPLACES the committed one
-  (the committed camera ids belong to another machine).
+  (the committed file has placeholder ids, not your camera ids).
 - Tools write there: camera naming, table touch (`twin.table_z`), camera calibration results.
 - Do not edit the committed yaml for machine-specific values.
 

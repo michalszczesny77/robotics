@@ -20,5 +20,5 @@ perception:
   x_bar_width_m: 0.015
   xy_correction_m: [0.0070, -0.0050]  # lab1 touches (8 cube + 10 X), pooled 2-param offset
 cameras:  # unique_id pins each camera; index is only a fallback
-  top: {index: 1, unique_id: '0x12000010bb2b08', width: 640, height: 480, fps: 30}
-  wrist: {index: 0, unique_id: '0x11000010bb2b08', width: 640, height: 480, fps: 30}
+  top: {index: 1, unique_id: '<TOP_CAMERA_UNIQUE_ID>', width: 640, height: 480, fps: 30}
+  wrist: {index: 0, unique_id: '<WRIST_CAMERA_UNIQUE_ID>', width: 640, height: 480, fps: 30}

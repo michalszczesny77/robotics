@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 560" width="1040" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">SO-101 Real2Sim / Sim2Real Pipeline</title>
+  <desc id="desc">Seven stage pipeline from a real table and cameras, through calibration and visual hull scanning, a MuJoCo digital twin, Sobol layouts and a scripted expert, a behaviour cloning policy, top-camera perception and safety runner, to the real SO-101 arm.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .subtitle { font: 500 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #475569; }
+      .card { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1.5; }
+      .num { font: 700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #ffffff; }
+      .h { font: 700 13.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .t { font: 400 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #334155; }
+      .m { font: 600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .tag { font: 700 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: 0.08em; fill: #64748b; }
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1040" height="560" rx="18"/>
+
+  <text class="title" x="32" y="42">SO-101 Real2Sim / Sim2Real Pipeline</text>
+  <text class="subtitle" x="32" y="62">Calibrated camera scan to MuJoCo, scripted demonstrations, behaviour cloning, and safe real-arm deployment</text>
+
+  <!-- Row 1: stages 1 to 4, left to right -->
+  <!-- Stage 1 -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="28" y="86" width="226" height="172" rx="14"/>
+    <rect x="28" y="86" width="226" height="6" rx="3" fill="#2563eb"/>
+    <circle cx="52" cy="114" r="12" fill="#2563eb"/>
+    <text class="num" x="52" y="118" text-anchor="middle">1</text>
+    <text class="h" x="72" y="118">Real Table &amp; Cameras</text>
+    <text class="t" x="46" y="150">SO-101 arm, 3 cm cube,</text>
+    <text class="t" x="46" y="167">3x6 cm cylinder, tape X</text>
+    <text class="t" x="46" y="191">Static top USB camera</text>
+    <text class="t" x="46" y="208">+ wrist camera on gripper</text>
+    <text class="m" x="46" y="238">Hardware ground truth</text>
+  </g>
+  <!-- Arrow 1 -> 2 -->
+  <path d="M 254 172 L 272 172" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Stage 2 -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="274" y="86" width="226" height="172" rx="14"/>
+    <rect x="274" y="86" width="226" height="6" rx="3" fill="#0d9488"/>
+    <circle cx="298" cy="114" r="12" fill="#0d9488"/>
+    <text class="num" x="298" y="118" text-anchor="middle">2</text>
+    <text class="h" x="318" y="118">Calibration &amp; Scan</text>
+    <text class="t" x="292" y="150">Lens intrinsics, joint</text>
+    <text class="t" x="292" y="167">offsets, hand-eye, table z</text>
+    <text class="t" x="292" y="191">Wrist scan, visual hull</text>
+    <text class="t" x="292" y="208">boxes, cylinders, colours</text>
+    <text class="m" x="292" y="238">Object xy error 2-4 mm</text>
+  </g>
+  <!-- Arrow 2 -> 3 -->
+  <path d="M 500 172 L 518 172" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Stage 3 -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="520" y="86" width="226" height="172" rx="14"/>
+    <rect x="520" y="86" width="226" height="6" rx="3" fill="#4f46e5"/>
+    <circle cx="544" cy="114" r="12" fill="#4f46e5"/>
+    <text class="num" x="544" y="118" text-anchor="middle">3</text>
+    <text class="h" x="564" y="118">MuJoCo Digital Twin</text>
+    <text class="t" x="538" y="150">SO-101 model from</text>
+    <text class="t" x="538" y="167">MuJoCo Menagerie</text>
+    <text class="t" x="538" y="191">Tuned contacts, friction,</text>
+    <text class="t" x="538" y="208">gripper jaw shift</text>
+    <text class="m" x="538" y="238">Task scene + randomization</text>
+  </g>
+  <!-- Arrow 3 -> 4 -->
+  <path d="M 746 172 L 764 172" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Stage 4 -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="766" y="86" width="226" height="172" rx="14"/>
+    <rect x="766" y="86" width="226" height="6" rx="3" fill="#d97706"/>
+    <circle cx="790" cy="114" r="12" fill="#d97706"/>
+    <text class="num" x="790" y="118" text-anchor="middle">4</text>
+    <text class="h" x="810" y="118">Layouts &amp; Expert</text>
+    <text class="t" x="784" y="150">Scrambled Sobol layouts,</text>
+    <text class="t" x="784" y="167">controlled cylinder cases</text>
+    <text class="t" x="784" y="191">Damped least squares IK</text>
+    <text class="t" x="784" y="208">state machine expert</text>
+    <text class="m" x="784" y="238">94.4% expert success</text>
+  </g>
+
+  <!-- Connector 4 down to 5 -->
+  <path d="M 879 258 L 879 296" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Row 2: stages 5 to 7, right to left -->
+  <!-- Stage 5 -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="766" y="314" width="226" height="172" rx="14"/>
+    <rect x="766" y="314" width="226" height="6" rx="3" fill="#e11d48"/>
+    <circle cx="790" cy="342" r="12" fill="#e11d48"/>
+    <text class="num" x="790" y="346" text-anchor="middle">5</text>
+    <text class="h" x="810" y="346">BC Policy</text>
+    <text class="t" x="784" y="378">13M parameter MLP,</text>
+    <text class="t" x="784" y="395">4 x 1024 hidden units</text>
+    <text class="t" x="784" y="419">16 x 6 joint target chunks</text>
+    <text class="t" x="784" y="436">at 25 Hz, 25k episodes</text>
+    <text class="m" x="784" y="466">88.3% held-out sim</text>
+  </g>
+  <!-- Arrow 5 -> 6 (left) -->
+  <path d="M 766 400 L 748 400" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Stage 6 -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="520" y="314" width="226" height="172" rx="14"/>
+    <rect x="520" y="314" width="226" height="6" rx="3" fill="#7c3aed"/>
+    <circle cx="544" cy="342" r="12" fill="#7c3aed"/>
+    <text class="num" x="544" y="346" text-anchor="middle">6</text>
+    <text class="h" x="564" y="346">Perception &amp; Safety</text>
+    <text class="t" x="538" y="378">Top-camera pose fit,</text>
+    <text class="t" x="538" y="395">wrist refine, clear view</text>
+    <text class="t" x="538" y="419">Watch loop + range, speed</text>
+    <text class="t" x="538" y="436">and table clearance limits</text>
+    <text class="m" x="538" y="466">84.0% at 60 deg/s limit</text>
+  </g>
+  <!-- Arrow 6 -> 7 (left) -->
+  <path d="M 520 400 L 502 400" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Stage 7 -->
+  <g filter="url(#shadow)">
+    <rect class="card" x="274" y="314" width="226" height="172" rx="14"/>
+    <rect x="274" y="314" width="226" height="6" rx="3" fill="#16a34a"/>
+    <circle cx="298" cy="342" r="12" fill="#16a34a"/>
+    <text class="num" x="298" y="346" text-anchor="middle">7</text>
+    <text class="h" x="318" y="346">Real SO-101 Arm</text>
+    <text class="t" x="292" y="378">Scripted expert: 2 full</text>
+    <text class="t" x="292" y="395">pick &amp; place runs recorded</text>
+    <text class="t" x="292" y="419">22.0 s and 23.1 s,</text>
+    <text class="t" x="292" y="436">cube 27-28 cm from base</text>
+    <text class="m" x="292" y="466">Learned release: pending</text>
+  </g>
+  <!-- Arrow 7 -> status box (left) -->
+  <path d="M 274 400 L 256 400" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Status panel -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="314" width="226" height="172" rx="14" fill="#0f172a"/>
+    <text x="46" y="342" style="font: 700 10px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; letter-spacing: 0.08em; fill: #94a3b8;">STATUS 2026-12-01</text>
+    <text x="46" y="372" style="font: 600 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f8fafc;">Sim: policy 88.3% / 84.0%</text>
+    <text x="46" y="395" style="font: 400 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #cbd5e1;">300 held-out layouts, 60 deg/s</text>
+    <text x="46" y="424" style="font: 600 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f8fafc;">Real: scripted expert 2 runs</text>
+    <text x="46" y="447" style="font: 400 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #cbd5e1;">22.0 s / 23.1 s, returned home</text>
+    <text x="46" y="472" style="font: 400 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #fbbf24;">Pending: real 5x10 protocol</text>
+  </g>
+
+  <!-- Footer legend -->
+  <text class="tag" x="32" y="530">SIMULATION</text>
+  <text class="t" x="108" y="530">stages 3-6</text>
+  <text class="tag" x="196" y="530">HARDWARE</text>
+  <text class="t" x="264" y="530">stages 1, 2, 7</text>
+  <text class="t" x="1012" y="530" text-anchor="end">Verified numbers from repo notes and logs</text>
+</svg>

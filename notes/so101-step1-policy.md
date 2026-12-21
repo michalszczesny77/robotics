@@ -1,14 +1,18 @@
 # SO-101 step 1: pick the cube, place it on the X, never touch the cylinder (state-based policy)
 
-Status: everything below was measured in simulation (MuJoCo, 25 Hz). Nothing was run on the real arm or the real
-cameras. The policy is a state-based behaviour-cloning policy (object poses in, joint targets out); the camera
-step that produces the object poses is separate (see "Perception").
+Status: the simulation results below were measured in MuJoCo at 25 Hz. The real arm and real cameras were
+exercised on 2026-11-27 and 2026-12-01 (top-camera perception, scripted expert, wrist-camera refine, safety
+runner; see `notes/guide.md` for the real-run numbers). The learned policy grasps but does not yet release on
+the real arm, and the 5 layouts x 10 trials protocol on hardware has not been run yet. The policy is a
+state-based behaviour-cloning policy (object poses in, joint targets out); the camera step that produces the
+object poses is separate (see "Perception").
 
 ## Lab checklist (30 minutes, read this first)
 
 Everything is in `scripts/`. Close the MuJoCo app first (it owns the serial port). The arm must be in the
 rest pose (folded, same as the sim `HOME_CTRL`, real degrees about pan 5, lift -95, elbow 68, wrist flex 71,
-roll -93) before every run. Policy to use: `outputs/policies/best/policy.pt` (see "Results").
+roll -93) before every run. Policy to use: `outputs/policies/best/policy.pt` (not in git; see "Results"
+and `notes/guide.md` for how to regenerate or keep it locally).
 
 1. (5 min) `uv run python scripts/so101_setup.py` then `uv run python scripts/so101_session_check.py`.
    Fix anything that is not PASS (table height, top camera extrinsics). Do not continue with a bad check.
@@ -218,9 +222,12 @@ writes overlay and objects yaml), validation `scripts/so101_validate_perception.
   --sim 100 --fixed`. The synthetic images have no lens distortion and are cleaner than the real ones. The projection of the real touch points
   (outputs/scans/*/objects.yaml) into the real top images with the same calibration lands on the objects, so the
   camera model and frames are right.
-- Real images: no real image of the final scene (arm at rest, taped X, one cube, one cylinder) exists yet. On the old
-  scan frames (arm moving, hands in view, several cubes) a standing green cube is found with about 1 cm error, a red
-  cube was labelled as a cylinder with 2.7 cm error. The first lab step is therefore the dry run with the overlay.
+- Real images (2026-12-01): the top camera detections were compared with hand touches on 5 real scenes
+  (arm at rest, cube and X; recorded in `outputs/cam_vs_touch/d1`): cube xy mean error 0.50 cm, X xy mean
+  error 0.36 cm. Earlier scan frames (arm moving, hands in view, several cubes) were harder: a standing green
+  cube was found with about 1 cm error and a red cube was labelled as a cylinder with 2.7 cm error. On the
+  real arm the dry run with the overlay is still the recommended first check, and the wrist camera refines
+  the cube pose before the grasp.
 
 ## Sim2real
 
@@ -240,6 +247,10 @@ Code (all of it runs without hardware in the tests, hardware is only touched thr
   holds its position and the run stops; the arm must start within `--home-tol-deg` (15) of the rest pose; Enter, Esc or Ctrl-C
   stop the run, hold the position and ask whether to disable torque (default: no); the episode ends when the arm has
   come back to within 6 deg of the rest pose for 1.5 s or after `--max-seconds` (40).
+- Real expert refinements (2026-12-01): before grasping, the expert hovers above the cube and re-measures its xy and
+  yaw with the wrist camera (up to 2 rounds), aims the real-arm grasp point (`grasp_point_m`), backs off straight up
+  after a failed try, and turns aside when the arm hides the cube from the top camera (`--no-wrist-refine`,
+  `--no-clear-view` disable these).
 - `--objects file.yaml` (no camera): single run with typed or touched positions (`cube: {xy, yaw_deg}`, `cylinder: {xy}`,
   `x: {xy}`; base frame, metres, x forward, y left).
 - `--protocol`: the 5 x 10 lab protocol with the result logger (`outputs/sim2real/<date>.jsonl`, summary
@@ -255,21 +266,22 @@ Where the camera can see: place all objects on the left half of the table as see
 about 0.15 and 0.30 m, at most 0.28 m from the base). The two blocked evaluation layouts sit at the corners of that
 area. For anything else use the touch fallback or the yaml (`--objects`).
 
-Conventions to check in the lab (not verified on the real arm): joint zero offsets and signs from `twin.joint_map`
-(the policy works in real degrees, the model radians are only used inside the twin), gripper mapping (real -65..65 deg
-to model -10..100 deg), table plane `twin.table_z`, camera extrinsics (`so101_session_check.py`).
+Conventions checked in the lab sessions of 2026-11-27 and 2026-12-01: joint zero offsets and signs from
+`twin.joint_map` (the policy works in real degrees, the model radians are only used inside the twin), gripper mapping
+(real -65..65 deg to model -10..100 deg), table plane `twin.table_z` and camera extrinsics (`so101_session_check.py`).
 
 ## Known risks
 
-- Perception on real images is unverified (see above). Fallback: touch layout.
+- Real-image perception is limited to the 2026-12-01 check on 5 scenes (see above); the full 5x10 real
+  evaluation is still pending. Fallback: touch layout.
 - Speed: the policy was trained with unlimited joint speed in simulation. Limiting the commanded speed in the lab
   lowers the success in simulation: 92% (no limit), 90% at 90 deg/s, 80% at 60 deg/s, 41% at 30 deg/s for the
   first policy (see "Results" for the final policy). Use `--speed-limit-deg-s 60` or higher; the gripper is limited
   by the same value, which is the most damaging part (slow closing breaks the grasp timing).
-- Gripper: the model gripper range is mapped to the real gripper with the twin joint map (scale 0.846, offset 45 deg),
-  never verified on the real arm. The sim jaw opening 0.45 rad is about 5 cm; check that the real open gripper
-  clears a 3 cm cube and that the closing force holds it. The expert grasps 22 mm above the table (jaw tip close to
-  the table, 1 mm clearance in the model).
+- Gripper: the model gripper range is mapped to the real gripper with the twin joint map (scale 0.846, offset 45 deg)
+  and was checked on the real arm in the 2026-11-27 and 2026-12-01 sessions; the measured jaw shift (`jaw_shift`) and
+  real grasp point (`grasp_point_m`) are in the config and in `notes/so101-physics.md`. The expert grasps 22 mm above
+  the table (jaw tip close to the table, 1 mm clearance in the model).
 - Contact physics (friction, gripper force, cube mass) are assumed values, see `notes/so101-physics.md`.
 - Object poses are static: the policy does not see the cube move in the gripper or fall. A dropped cube is not
   recovered (the sim expert can regrasp, the policy cannot see the cube).
@@ -279,4 +291,5 @@ to model -10..100 deg), table plane `twin.table_z`, camera extrinsics (`so101_se
   different table height or start pose changes the grasp height.
 - After finishing the arm returns to the rest pose; the watch loop ends the run when the arm has been back within
   6 deg for 1.5 s. If the arm never returns the run ends after `--max-seconds`.
-- Real servos have backlash and slower dynamics than the sim actuators; nothing was tuned on real data.
+- Real servos have backlash and slower dynamics than the sim actuators; some real-arm parameters were tuned
+  (jaw shift, grasp point), but real-data control dynamics are not modelled in the policy training.

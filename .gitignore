@@ -39,6 +39,9 @@ secrets.*
 # Machine-local config overrides
 *.local.yaml
 
+# MuJoCo runtime log
+MUJOCO_LOG.TXT
+
 # OS / IDE
 .DS_Store
 .idea/

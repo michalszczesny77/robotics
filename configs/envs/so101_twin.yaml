@@ -2,8 +2,10 @@ arm:
   port: auto            # or explicit /dev/tty.usbmodemXXXX
   telemetry_hz: 50
 cameras:
-  top: {index: 1, unique_id: '0x112000010bb2b08', width: 640, height: 480, fps: 30}
-  wrist: {index: 0, unique_id: '0x111000010bb2b08', width: 640, height: 480, fps: 30}
+  # Replace the placeholders with the USB unique ids of your cameras (so101_cameras.py
+  # writes them to configs/envs/so101_twin.local.yaml). Keep index as a fallback.
+  top: {index: 1, unique_id: '<TOP_CAMERA_UNIQUE_ID>', width: 640, height: 480, fps: 30}
+  wrist: {index: 0, unique_id: '<WRIST_CAMERA_UNIQUE_ID>', width: 640, height: 480, fps: 30}
 twin:
   model_path: data/models/so101/scene.xml
   table_z: 0.0           # model base plane; refine with scripts/so101_table_touch.py

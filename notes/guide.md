@@ -22,8 +22,8 @@ top camera --> perception (object poses) --> policy --> real arm, 5 layouts x 10
 |---|---|---|---|
 | 0 | Calibration + table scan -> MuJoCo scene | done on hardware | [so101-real2sim.md](so101-real2sim.md) |
 | 1a | Task physics (cube, cylinder, gripper) | done in simulation | [so101-physics.md](so101-physics.md) |
-| 1b | Data, policy, perception, real-mode runner | done in simulation, not yet run on hardware | [so101-step1-policy.md](so101-step1-policy.md) |
-| 2 | sim2real measurement (5 layouts x 10 trials) | not yet measured on hardware (about 30 min in the lab) | lab checklist at the top of so101-step1-policy.md |
+| 1b | Data, policy, perception, real-mode runner | done in simulation; real runner, top-camera perception and wrist-camera refine exercised on the real arm (2026-11-27 and 2026-12-01) | [so101-step1-policy.md](so101-step1-policy.md) |
+| 2 | sim2real measurement (5 layouts x 10 trials) | not yet measured on hardware (about 30 min in the lab); ad hoc real runs only | lab checklist at the top of so101-step1-policy.md |
 
 ## The step 1 task
 
@@ -42,21 +42,34 @@ coordinates.
 - 5 lab layouts x 10 trials: 76-80%; layout L3 (X close to the base) is weak (1-3/10).
 - Camera -> perception -> policy, all in simulation: 79% random, 62% on the 5 lab layouts.
 
+## Key numbers (real arm, 2026-11-27 and 2026-12-01)
+
+- Top camera vs hand touches (2026-12-01, 5 scenes): cube xy mean error 0.50 cm, X xy mean error 0.36 cm.
+- Scripted expert with top-camera perception, wrist-camera refine and clear view: 2 full pick-and-place
+  runs recorded on 2026-12-01, 22.0 s and 23.1 s, cube 27-28 cm from the base, returned home.
+- Learned BC policy on the real arm: grasps the cube but does not yet release it reliably.
+- The full 5 layouts x 10 trials protocol on the real arm has not been run yet.
+
 ## How to reproduce
 
-1. Setup: `uv sync`, `uv run python scripts/so101_fetch_model.py`, `uv run pytest -q`,
+1. Setup: `uv sync`, `uv run python scripts/so101_fetch_model.py`, `uv run pytest -q`.
+   For hardware, copy the lab calibration:
    `cp configs/envs/so101_twin.local.example.yaml configs/envs/so101_twin.local.yaml`,
-   `mkdir -p outputs/calib && cp configs/calib/so101_lab/* outputs/calib/`.
-2. Lab data: unpack the shared data archive so that `outputs/scans/` exists (needed for step 0
-   reconstruction); it also holds the full `outputs/calib/` history.
-3. Look at the task: `uv run mjpython scripts/so101_task_view.py --replay` (macOS needs `mjpython`).
+   `mkdir -p outputs/calib && cp configs/calib/so101_lab/* outputs/calib/`, then replace the
+   camera `unique_id` placeholders in the local config with your own USB ids
+   (`uv run python scripts/so101_cameras.py --names top,wrist`).
+2. Lab data (optional; not in git): put the scan recordings under `outputs/scans/` (needed for step 0
+   reconstruction) and the full `outputs/calib/` history under `outputs/calib/`. Simulation-only
+   work and the test suite do not need them; tests skip when the data is missing.
+3. Look at the task: `uv run mjpython scripts/so101_task_view.py --replay` (macOS needs `mjpython`;
+   use `python` on Linux).
 4. Generate demonstrations: `uv run python scripts/so101_gen_data.py --help` (8 processes, about
-   10k episodes in 40 min on a laptop CPU). Or use the shared `outputs/datasets/`.
-5. Train: `uv run python scripts/so101_train_policy.py --help`. Select by closed-loop success:
-   `scripts/so101_select_policy.py`. Evaluate: `scripts/so101_eval_policy.py`, camera loop:
-   `scripts/so101_eval_e2e.py`.
-6. The trained policy used for the lab is `outputs/policies/best/policy.pt` (not in git, shared with
-   the lab data).
+   10k episodes in 40 min on a laptop CPU).
+5. Train: `uv run python scripts/so101_train_policy.py --help` (writes `policy.pt` into `--out`).
+   Select by closed-loop success: `scripts/so101_select_policy.py`. Evaluate:
+   `scripts/so101_eval_policy.py`, camera loop: `scripts/so101_eval_e2e.py`.
+6. The trained policy used for the lab is `outputs/policies/best/policy.pt` (not in git; regenerate it
+   with steps 4-5 or keep it locally).
 7. Lab: follow the 30-minute checklist in [so101-step1-policy.md](so101-step1-policy.md). Results are
    written to `outputs/sim2real/<date>.jsonl`; summary with `scripts/so101_sim2real_summary.py`.
 

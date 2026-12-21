@@ -9,7 +9,8 @@ primitives (3 cm cubes, 3x6 cm cylinder) with colours from the images.
 - SO-101 follower clamped to the desk (USB serial `/dev/tty.usbmodem*`), motors calibrated in EEPROM.
 - Wrist USB camera on the gripper (bottom-centre of its image is occluded by the jaws).
 - Static USB camera on a post above the robot ("top").
-- Cameras are matched by USB unique id (`configs/envs/so101_twin.yaml`), not by index.
+- Cameras are matched by USB unique id (set in `configs/envs/so101_twin.local.yaml`; the committed
+  yaml has placeholders), not by index.
 
 ## Frames and conventions
 - World = robot base frame (model `so101.xml`, MuJoCo Menagerie). Table plane z = `twin.table_z`.
@@ -32,7 +33,9 @@ Order: intrinsics -> joint offsets -> wrist hand-eye -> top camera -> table -> v
 | Verify | `so101_calib_verify.py` | all checks good |
 
 Lab values: `configs/envs/so101_twin.local.example.yaml` (copy to `so101_twin.local.yaml`).
-Calibration files (`outputs/calib/`) and scans are not in git (see Data below).
+The lab calibration from 2026-11-27 (with the 2026-12-01 top-camera update) is in git under
+`configs/calib/so101_lab/` and `configs/envs/so101_twin.local.example.yaml`; the full calibration
+history and scans are not in git (see Data below).
 
 Start of every session: `uv run python scripts/so101_setup.py`, board flat on the table, then
 `uv run python scripts/so101_session_check.py`. Re-run it after any calibration change.
@@ -84,5 +87,6 @@ point to the cube, not of the closed-jaw tip.
 - Wrist hand-eye has the largest residual (5.5 mm).
 
 ## Data
-Scans and calibration (~830 MB) live outside git in `outputs/`. They are shared separately;
-place them under `outputs/scans/` and `outputs/calib/`.
+Scans and the full calibration history (~830 MB) live outside git in `outputs/`. They are not
+published with the repository; place them under `outputs/scans/` and `outputs/calib/` if you have
+your own recordings.

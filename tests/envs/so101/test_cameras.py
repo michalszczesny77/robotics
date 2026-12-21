@@ -17,9 +17,9 @@ from robotics.envs.so101.cameras import (
 
 SWIFT_OUT = (
     "6C707041-05AC-0010-000C-000000000001\tMacBook Air Camera\tMacBook Air Camera\n"
-    "0x112000010bb2b08\tUSB Camera\tUVC Camera VendorID_4283 ProductID_11016\n"
+    "0x1120000000000001\tUSB Camera\tUVC Camera VendorID_4283 ProductID_11016\n"
     "7A75665A-4633-4650-8B91-AEF500000001\tkomórka łódź Camera\tiPhone16,1\n"
-    "0x111000010bb2b08\tUSB Camera\tUVC Camera VendorID_4283 ProductID_11016\n"
+    "0x1110000000000002\tUSB Camera\tUVC Camera VendorID_4283 ProductID_11016\n"
 )
 
 PROFILER = {
@@ -113,8 +113,8 @@ def test_list_cameras_default_usb_only_without_opening(monkeypatch):
     cams = list_cameras()
 
     assert [(c.index, c.unique_id) for c in cams] == [
-        (0, "0x111000010bb2b08"),
-        (1, "0x112000010bb2b08"),
+        (0, "0x1110000000000002"),
+        (1, "0x1120000000000001"),
     ]
     assert all(c.is_usb for c in cams)
     assert calls == ["swift"]
@@ -330,7 +330,7 @@ def test_resolve_unique_ids_without_opening_any_camera(monkeypatch):
 
     resolved = resolve_cameras(
         {
-            "left": {"index": 0, "unique_id": "0x112000010bb2b08"},
+            "left": {"index": 0, "unique_id": "0x1120000000000001"},
             "front": {"unique_id": "6C707041-05AC-0010-000C-000000000001"},
         }
     )
@@ -342,7 +342,7 @@ def test_resolve_falls_back_to_index_when_mapping_unknown(monkeypatch):
     forbid_capture(monkeypatch)
     patch_subprocess(monkeypatch)
 
-    resolved = resolve_cameras({"left": {"index": 1, "unique_id": "0x112000010bb2b08"}})
+    resolved = resolve_cameras({"left": {"index": 1, "unique_id": "0x1120000000000001"}})
 
     assert resolved["left"]["index"] == 1
 
