@@ -1,6 +1,9 @@
 # AGENTS.md
 
-Public handoff for anyone (human or coding agent) picking up this repository.
+Public handoff for anyone (human or coding agent) picking up this repository. This is a **public
+open-source repository** - keep every commit, file, config, test and note free of secrets, personal
+data, private notes, local paths, machine-local agent directories and real hardware or camera USB
+unique ids.
 
 ## What is this repo?
 
